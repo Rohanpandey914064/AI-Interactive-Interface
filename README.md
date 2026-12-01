@@ -96,7 +96,7 @@ Music mode:
 
 Laptop Control mode (Windows, press `E` to toggle):
 
-- **Right hand, only index finger up (other fingers curled)**: relative touchpad-style cursor movement from wherever your hand is.
+- **Right hand, closed fist**: relative touchpad-style cursor movement (open hand to pause).
 - **Right hand, double thumb + index pinch**: left click.
 - **Right hand, double thumb + middle pinch**: right click.
 - **Left hand, hold thumb + index pinch**: smooth scroll up.

@@ -1,8 +1,7 @@
 // Maps hand gestures to Windows OS mouse & keyboard actions via /api/os.
 // Right hand (hands[0]):
-//   - Only index finger extended: relative touchpad-style cursor movement
-//   - Double thumb+index pinch: Left Click
-//   - Double thumb+middle pinch: Right Click
+//   - Closed fist (hand band): relative touchpad-style cursor movement (palm center)
+//   - Open hand: cursor paused (use double thumb+index pinch for Left Click, double thumb+middle pinch for Right Click)
 // Left hand (hands[1]):
 //   - Hold thumb+index pinch: smooth scroll UP
 //   - Hold thumb+middle pinch: smooth scroll DOWN
@@ -94,16 +93,15 @@ function fingerGap(hand, tipLandmark) {
   return distLm(hand.pts, 4, tipLandmark) / Math.max(1, hand.size);
 }
 
-/** True when ONLY the index finger is extended and middle, ring, pinky are curled. */
-function isIndexOnlyPointing(hand) {
-  if (!hand.visible || hand.pinching) return false;
+/** True when all 4 fingers (index, middle, ring, pinky) are curled into a closed fist. */
+function isFist(hand) {
+  if (!hand.visible) return false;
   const p = hand.pts;
   const wristTo = (i) => distLm(p, 0, i);
-  const indexUp = wristTo(8) > wristTo(6) * 1.12;
-  const middleClosed = wristTo(12) < wristTo(10) * 1.1;
-  const ringClosed = wristTo(16) < wristTo(14) * 1.1;
-  const pinkyClosed = wristTo(20) < wristTo(18) * 1.1;
-  return indexUp && middleClosed && ringClosed && pinkyClosed;
+  return wristTo(8) < wristTo(6) * 1.15
+    && wristTo(12) < wristTo(10) * 1.15
+    && wristTo(16) < wristTo(14) * 1.15
+    && wristTo(20) < wristTo(18) * 1.15;
 }
 
 async function openPipWindow(onExit) {
@@ -115,7 +113,7 @@ async function openPipWindow(onExit) {
     title.textContent = 'LAPTOP CONTROL';
     title.style.cssText = 'font-size:12px;font-weight:700;letter-spacing:.08em;color:#34d399;';
     pipStatusEl = pipWin.document.createElement('div');
-    pipStatusEl.textContent = 'Point index to move';
+    pipStatusEl.textContent = 'Fist to move, open to pause';
     pipStatusEl.style.cssText = 'font-size:13px;color:#cbd5e1;';
     const btn = pipWin.document.createElement('button');
     btn.textContent = 'Stop (E)';
@@ -169,16 +167,17 @@ export function updateOsControl(now, W, H) {
   const right = hands[0];
   const left = hands[1];
 
-  // --- RIGHT HAND: relative index-only cursor + double-pinch clicks ---
+  // --- RIGHT HAND: closed fist = move cursor, open hand = pause + double-pinch clicks ---
   if (right.visible) {
+    const fist = isFist(right);
     const iGap = fingerGap(right, 8);
     const mGap = fingerGap(right, 12);
     const fastMove = Math.hypot(right.palmVx || 0, right.palmVy || 0) / Math.max(1, W) > FAST_MOVE_VETO;
 
-    // 1. Relative touchpad-style movement when ONLY index finger is up (frozen briefly during pinches)
-    if (now >= freezeCursorUntil && !idxDown && !midDown && isIndexOnlyPointing(right)) {
-      const tx = right.pts[16]; // smoothed index tip X (landmark 8)
-      const ty = right.pts[17]; // smoothed index tip Y
+    // 1. Relative touchpad-style movement when hand is closed (fist)
+    if (fist && now >= freezeCursorUntil) {
+      const tx = right.palmX;
+      const ty = right.palmY;
       if (!wasPointing) {
         wasPointing = true;
         prevTipX = tx;
@@ -203,8 +202,8 @@ export function updateOsControl(now, W, H) {
       smoothDx = smoothDy = 0;
     }
 
-    // 2. Double thumb+index pinch -> Left Click (tight release threshold for small pinches)
-    if (!fastMove && !midDown) {
+    // 2. Double thumb+index pinch -> Left Click (only when hand is NOT in a fist)
+    if (!fist && !fastMove && !midDown) {
       if (!idxDown && iGap < CLICK_PINCH_ON) {
         idxDown = true;
         freezeCursorUntil = now + CLICK_FREEZE_MS;
@@ -222,10 +221,12 @@ export function updateOsControl(now, W, H) {
         idxDown = false;
         freezeCursorUntil = now + CLICK_FREEZE_MS;
       }
+    } else if (fist) {
+      idxDown = false;
     }
 
-    // 3. Double thumb+middle pinch -> Right Click (tight release threshold for small pinches)
-    if (!fastMove && !idxDown) {
+    // 3. Double thumb+middle pinch -> Right Click (only when hand is NOT in a fist)
+    if (!fist && !fastMove && !idxDown) {
       if (!midDown && mGap < CLICK_PINCH_ON + 0.02) {
         midDown = true;
         freezeCursorUntil = now + CLICK_FREEZE_MS;
@@ -242,6 +243,8 @@ export function updateOsControl(now, W, H) {
         midDown = false;
         freezeCursorUntil = now + CLICK_FREEZE_MS;
       }
+    } else if (fist) {
+      midDown = false;
     }
   } else {
     wasPointing = false;
