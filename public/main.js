@@ -113,6 +113,7 @@ function frame(now) {
   // Callout tags follow the hands in both modes, ahead of the early returns below.
   if (tags.on) updateTags(hands, now, dt, music.on || osControl.on ? null : current());
   if (osControl.on) {
+    stageEl.classList.remove('idle');
     frameIdle('os control');
     const active = updateOsControl(now, W, H);
     const anyPointer = hands[0].visible || hands[1].visible;

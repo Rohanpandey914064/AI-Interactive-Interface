@@ -72,7 +72,8 @@ function ensureStarted() {
   if (process.platform !== 'win32') return false;
   if (ps && !ps.killed) return true;
   ready = false;
-  ps = spawn('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', '-'], {
+  const encoded = Buffer.from(PS_SCRIPT, 'utf16le').toString('base64');
+  ps = spawn('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-OutputFormat', 'Text', '-EncodedCommand', encoded], {
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
   });
@@ -97,7 +98,6 @@ function ensureStarted() {
     ps = null;
     ready = false;
   });
-  ps.stdin.write(PS_SCRIPT + '\n');
   return true;
 }
 
