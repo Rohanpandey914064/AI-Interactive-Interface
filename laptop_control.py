@@ -13,9 +13,18 @@ Runs invisibly (via pythonw.exe) with a tray icon near the clock/Wi-Fi area:
 import ctypes
 import math
 import os
+import sys
 import threading
 import time
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+if sys.stdout is None or sys.stderr is None:
+    _log = open(ROOT / "laptop_control.log", "a", encoding="utf-8", buffering=1)
+    if sys.stdout is None:
+        sys.stdout = _log
+    if sys.stderr is None:
+        sys.stderr = _log
 
 import cv2
 import mediapipe as mp
@@ -23,8 +32,6 @@ from mediapipe.tasks import python as mp_python
 from mediapipe.tasks.python import vision as mp_vision
 from PIL import Image, ImageDraw
 import pystray
-
-ROOT = Path(__file__).resolve().parent
 MODEL_PATH = ROOT / "vendor" / "hand_landmarker.task"
 STARTUP_VBS = Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / "AI-Laptop-Control.vbs"
 LAUNCHER_VBS = ROOT / "Launch Laptop Control.vbs"
@@ -384,7 +391,11 @@ def main():
         "AI Laptop Control (ON)",
         menu,
     )
-    tray.run()
+
+    def on_setup(icon):
+        icon.visible = True
+
+    tray.run(setup=on_setup)
 
 
 if __name__ == "__main__":
