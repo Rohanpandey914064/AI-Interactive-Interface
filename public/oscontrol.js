@@ -21,10 +21,14 @@ export const osControl = {
 };
 
 const SENSITIVITY = 2.6;       // relative finger travel multiplier (touchpad feel)
-const DEADZONE = 0.0012;       // ignore tiny tremor (fraction of stage)
-const SMOOTH = 0.55;           // velocity smoothing for cursor
+const DEADZONE = 0.0022;       // ignore tiny tremor / accidental micro-movement
+const SMOOTH = 0.52;           // velocity smoothing for cursor
 const MOVE_INTERVAL_MS = 16;
-const DOUBLE_PINCH_MS = 550;   // max gap between 2 pinches for a click
+const DOUBLE_PINCH_MS = 900;   // comfortable window between 2 pinches
+const CLICK_PINCH_ON = 0.34;   // easy pinch threshold
+const CLICK_PINCH_OFF = 0.39;  // small release resets immediately for 2nd pinch
+const CLICK_FREEZE_MS = 160;   // freeze cursor briefly around clicks so it stays on target
+const FAST_MOVE_VETO = 0.45;   // ignore clicks while hand is moving fast (W/s)
 const SCROLL_INTERVAL_MS = 28; // smooth scroll tick rate (~35 Hz)
 const SCROLL_STEP = 38;        // small wheel delta per tick for smooth scrolling
 
@@ -48,6 +52,7 @@ let idxDown = false;
 let idxFirstAt = 0;
 let midDown = false;
 let midFirstAt = 0;
+let freezeCursorUntil = 0;
 
 // Smooth scroll state (left hand)
 let leftMidDown = false;
@@ -129,7 +134,7 @@ function resetState() {
   wasPointing = false;
   smoothDx = smoothDy = 0;
   idxDown = midDown = leftMidDown = false;
-  idxFirstAt = midFirstAt = 0;
+  idxFirstAt = midFirstAt = freezeCursorUntil = 0;
 }
 
 export function enterOsControl(stageW = 1280, stageH = 720, onExit = null) {
@@ -166,8 +171,12 @@ export function updateOsControl(now, W, H) {
 
   // --- RIGHT HAND: relative index-only cursor + double-pinch clicks ---
   if (right.visible) {
-    // 1. Relative touchpad-style movement when ONLY index finger is up
-    if (isIndexOnlyPointing(right)) {
+    const iGap = fingerGap(right, 8);
+    const mGap = fingerGap(right, 12);
+    const fastMove = Math.hypot(right.palmVx || 0, right.palmVy || 0) / Math.max(1, W) > FAST_MOVE_VETO;
+
+    // 1. Relative touchpad-style movement when ONLY index finger is up (frozen briefly during pinches)
+    if (now >= freezeCursorUntil && !idxDown && !midDown && isIndexOnlyPointing(right)) {
       const tx = right.pts[16]; // smoothed index tip X (landmark 8)
       const ty = right.pts[17]; // smoothed index tip Y
       if (!wasPointing) {
@@ -194,28 +203,32 @@ export function updateOsControl(now, W, H) {
       smoothDx = smoothDy = 0;
     }
 
-    // 2. Double thumb+index pinch -> Left Click
-    if (right.pinching && !idxDown) {
-      idxDown = true;
-      if (now - idxFirstAt <= DOUBLE_PINCH_MS) {
-        idxFirstAt = 0;
-        postOs({ type: 'leftDown' }).then(() => postOs({ type: 'leftUp' }));
-        play('grab');
-        setAction('LEFT CLICK');
-      } else {
-        idxFirstAt = now;
-        play('tick');
-        setAction('PINCH 1/2', 550);
+    // 2. Double thumb+index pinch -> Left Click (tight release threshold for small pinches)
+    if (!fastMove && !midDown) {
+      if (!idxDown && iGap < CLICK_PINCH_ON) {
+        idxDown = true;
+        freezeCursorUntil = now + CLICK_FREEZE_MS;
+        if (now - idxFirstAt <= DOUBLE_PINCH_MS) {
+          idxFirstAt = 0;
+          postOs({ type: 'leftDown' }).then(() => postOs({ type: 'leftUp' }));
+          play('grab');
+          setAction('LEFT CLICK');
+        } else {
+          idxFirstAt = now;
+          play('tick');
+          setAction('PINCH 1/2', DOUBLE_PINCH_MS);
+        }
+      } else if (idxDown && iGap > CLICK_PINCH_OFF) {
+        idxDown = false;
+        freezeCursorUntil = now + CLICK_FREEZE_MS;
       }
-    } else if (!right.pinching && idxDown) {
-      idxDown = false;
     }
 
-    // 3. Double thumb+middle pinch -> Right Click (when not index-pinching)
-    const mGap = fingerGap(right, 12);
-    if (!right.pinching) {
-      if (!midDown && mGap < PINCH_ON + 0.04) {
+    // 3. Double thumb+middle pinch -> Right Click (tight release threshold for small pinches)
+    if (!fastMove && !idxDown) {
+      if (!midDown && mGap < CLICK_PINCH_ON + 0.02) {
         midDown = true;
+        freezeCursorUntil = now + CLICK_FREEZE_MS;
         if (now - midFirstAt <= DOUBLE_PINCH_MS) {
           midFirstAt = 0;
           postOs({ type: 'rightClick' });
@@ -223,13 +236,12 @@ export function updateOsControl(now, W, H) {
           setAction('RIGHT CLICK');
         } else {
           midFirstAt = now;
-          setAction('R-PINCH 1/2', 550);
+          setAction('R-PINCH 1/2', DOUBLE_PINCH_MS);
         }
-      } else if (midDown && mGap > PINCH_OFF) {
+      } else if (midDown && mGap > CLICK_PINCH_OFF + 0.02) {
         midDown = false;
+        freezeCursorUntil = now + CLICK_FREEZE_MS;
       }
-    } else {
-      midDown = false;
     }
   } else {
     wasPointing = false;
