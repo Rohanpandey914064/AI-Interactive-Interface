@@ -2,7 +2,7 @@
 // Primary hand moves the cursor, thumb+index pinches for left click/drag,
 // thumb+middle pinches for right click; second hand pinch scrolls, open-hand swipe switches windows.
 
-import { hands, PINCH_ON, PINCH_OFF } from './tracking.js';
+import { hands, PINCH_ON, PINCH_OFF, setBackgroundDetect } from './tracking.js';
 import { checkSwipe } from './swipe.js';
 import { play } from './sound.js';
 
@@ -13,6 +13,34 @@ export const osControl = {
   cursorX: 0.5,
   cursorY: 0.5,
 };
+
+let bgTimer = 0;
+let pipWin = null;
+let pipStatusEl = null;
+
+async function openPipWindow(onExit) {
+  if (!('documentPictureInPicture' in window) || pipWin) return;
+  try {
+    pipWin = await window.documentPictureInPicture.requestWindow({ width: 240, height: 120 });
+    pipWin.document.body.style.cssText = 'margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;height:100vh;user-select:none;';
+    const title = pipWin.document.createElement('div');
+    title.textContent = 'LAPTOP CONTROL';
+    title.style.cssText = 'font-size:12px;font-weight:700;letter-spacing:.08em;color:#34d399;';
+    pipStatusEl = pipWin.document.createElement('div');
+    pipStatusEl.textContent = 'Tracking hands...';
+    pipStatusEl.style.cssText = 'font-size:13px;color:#cbd5e1;';
+    const btn = pipWin.document.createElement('button');
+    btn.textContent = 'Stop (E)';
+    btn.style.cssText = 'padding:4px 12px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#f8fafc;cursor:pointer;font-size:12px;';
+    btn.onclick = () => { if (onExit) onExit(); };
+    pipWin.document.body.append(title, pipStatusEl, btn);
+    pipWin.addEventListener('pagehide', () => { pipWin = null; pipStatusEl = null; });
+  } catch { /* user gesture or PiP unavailable */ }
+}
+
+function closePipWindow() {
+  if (pipWin) { try { pipWin.close(); } catch {} pipWin = null; pipStatusEl = null; }
+}
 
 const MARGIN_X = 0.14;
 const MARGIN_Y = 0.14;
@@ -54,6 +82,7 @@ function sendMove(nx, ny) {
 function setAction(label, ms = 650) {
   osControl.action = label;
   osControl.actionUntil = performance.now() + ms;
+  if (pipStatusEl) pipStatusEl.textContent = label;
 }
 
 function releaseButtons() {
@@ -79,17 +108,27 @@ function middleGap(hand) {
   return Math.hypot(tx - mx, ty - my) / Math.max(1, hand.size);
 }
 
-export function enterOsControl() {
+export function enterOsControl(stageW = 1280, stageH = 720, onExit = null) {
   osControl.on = true;
   osControl.action = 'READY';
   osControl.actionUntil = performance.now() + 1200;
   lastSentX = -1;
   lastSentY = -1;
+  setBackgroundDetect(true);
   postOs({ type: 'init' });
+  openPipWindow(onExit);
+  clearInterval(bgTimer);
+  bgTimer = setInterval(() => {
+    if (osControl.on && document.hidden) updateOsControl(performance.now(), stageW, stageH);
+  }, 33);
 }
 
 export function leaveOsControl() {
   osControl.on = false;
+  setBackgroundDetect(false);
+  clearInterval(bgTimer);
+  bgTimer = 0;
+  closePipWindow();
   releaseButtons();
   osControl.action = '';
 }

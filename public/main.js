@@ -280,7 +280,7 @@ function toggleOsControl() {
     mcanvas.classList.add('faded');
   }
   dropGrabs();
-  if (osControl.on) leaveOsControl(); else enterOsControl();
+  if (osControl.on) leaveOsControl(); else enterOsControl(W, H, toggleOsControl);
   canvas.classList.remove('faded');
   setGlassHidden(osControl.on);
   screenEl.classList.toggle('faded', osControl.on);

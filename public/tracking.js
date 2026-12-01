@@ -229,19 +229,30 @@ export async function startTracking(videoEl) {
   }
 
   let lastTs = -1;
-  const onFrame = (now) => {
-    // detectForVideo needs strictly increasing timestamps.
+  let lastRvfc = performance.now();
+  const step = (now) => {
     const ts = now > lastTs ? now : lastTs + 1;
     lastTs = ts;
     const d0 = performance.now();
     const res = landmarker.detectForVideo(detectSource(), ts);
     detectStats.ms += 0.1 * (performance.now() - d0 - detectStats.ms);
     if (!testMode) assign(res, now);
+  };
+  const onFrame = (now) => {
+    lastRvfc = performance.now();
+    step(now);
     video.requestVideoFrameCallback(onFrame);
   };
   video.requestVideoFrameCallback(onFrame);
+  // Fallback when Chrome throttles requestVideoFrameCallback in background/minimized windows.
+  setInterval(() => {
+    if (bgDetect && performance.now() - lastRvfc > 70) step(performance.now());
+  }, 33);
   return 'camera on, hands tracking';
 }
+
+let bgDetect = false;
+export function setBackgroundDetect(on) { bgDetect = !!on; }
 
 /**
  * Test hook: builds a plausible 21 point hand around each given point and feeds it
