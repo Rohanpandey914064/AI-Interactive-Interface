@@ -199,7 +199,6 @@ class HandController:
                     time.sleep(0.02)
                     continue
 
-                frame = cv2.flip(frame, 1)  # mirror like webcam
                 rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                 mp_img = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
                 now = time.monotonic()
@@ -212,7 +211,7 @@ class HandController:
                 if res.hand_landmarks and res.handedness:
                     for lm, hd in zip(res.hand_landmarks, res.handedness):
                         label = hd[0].category_name.lower()
-                        # In mirrored frame, MediaPipe "Right" corresponds to user's right hand
+                        # Unflipped camera frame: MediaPipe "Right" = user's right hand, "Left" = left hand
                         if label == "right" and right_lm is None:
                             right_lm = lm
                         elif label == "left" and left_lm is None:
@@ -226,7 +225,8 @@ class HandController:
                     i_gap = finger_gap(right_lm, 8)
                     m_gap = finger_gap(right_lm, 12)
 
-                    palm_x, palm_y = right_lm[9].x, right_lm[9].y
+                    # Mirror X so moving right hand right moves cursor right
+                    palm_x, palm_y = 1.0 - right_lm[9].x, right_lm[9].y
                     fast_move = False
                     if prev_palm_x is not None and now - prev_palm_t > 1e-3:
                         spd = math.hypot(palm_x - prev_palm_x, palm_y - prev_palm_y) / (now - prev_palm_t)
