@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runOsAction } from './oscontrol.mjs';
 
 const PORT = Number(process.env.PORT) || 4817;
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -334,9 +335,25 @@ async function serveStatic(req, res) {
   }
 }
 
+async function handleOs(req, res) {
+  let body = '';
+  for await (const c of req) {
+    body += c;
+    if (body.length > 2000) return sendJson(res, 413, { error: 'request too large' });
+  }
+  try {
+    const j = JSON.parse(body || '{}');
+    const result = runOsAction(j);
+    return sendJson(res, result.ok ? 200 : 400, result);
+  } catch {
+    return sendJson(res, 400, { error: 'bad request JSON' });
+  }
+}
+
 const server = http.createServer((req, res) => {
   if (req.url === '/api/ping') return sendJson(res, 200, { app: 'gesture-presenter', pid: process.pid });
   if (req.url === '/api/diagram' && req.method === 'POST') return handleDiagram(req, res);
+  if (req.url === '/api/os' && req.method === 'POST') return handleOs(req, res);
   if (req.method === 'GET') return serveStatic(req, res);
   res.writeHead(405);
   res.end();

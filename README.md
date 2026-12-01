@@ -94,6 +94,14 @@ Music mode:
 - **Open hand swiped sideways**: all strings fly away.
 - **Clap**: back to diagram mode.
 
+Laptop Control mode (Windows, press `E` to toggle):
+
+- **Move primary hand**: move the Windows mouse cursor across your screen.
+- **Thumb + index pinch**: left click (hold to drag & drop).
+- **Thumb + middle finger pinch**: right click.
+- **Second hand pinch + move up/down**: scroll wheel.
+- **Open hand swiped sideways**: switch windows (`Alt+Tab`).
+
 The mouse works too: pressing the left button is a pinch.
 
 ## Keys
@@ -121,6 +129,7 @@ The mouse works too: pressing the left button is a pinch.
 | L | hide or show the key legend |
 | X | record mode: mirrors the stage, for flipping a recording in the edit |
 | K | music mode on or off |
+| E | laptop control mode on or off (Windows mouse, click, scroll, Alt+Tab) |
 | P | music mode: a set of eight tuned harp strings |
 | 1 to 7 | music mode: string voice (clean guitar, singing lead, analog synth, doom, metal, lead, dark synth) |
 | V | next string voice |

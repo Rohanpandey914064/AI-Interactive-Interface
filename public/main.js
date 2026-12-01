@@ -22,6 +22,7 @@ import { reveal, revealNext, revealPrev, revealAll } from './reveal.js';
 import { drawCursors, drawSkeletons } from './cursors.js';
 import { tags, setTagStage, toggleTags, updateTags, setHeldQuery, setHoldQuery, spotEvent, aboveHands, keyChip } from './tags.js';
 import { showCaption, submitTopic, startListening, stopListening, isHolding } from './voice.js';
+import { osControl, enterOsControl, leaveOsControl, updateOsControl, drawOsControl } from './oscontrol.js';
 
 const stageEl = document.getElementById('stage');
 const canvas = document.getElementById('fx');
@@ -110,7 +111,21 @@ function frame(now) {
     else spotEvent('clap', clap.x, top);
   }
   // Callout tags follow the hands in both modes, ahead of the early returns below.
-  if (tags.on) updateTags(hands, now, dt, music.on ? null : current());
+  if (tags.on) updateTags(hands, now, dt, music.on || osControl.on ? null : current());
+  if (osControl.on) {
+    frameIdle('os control');
+    const active = updateOsControl(now, W, H);
+    const anyPointer = hands[0].visible || hands[1].visible;
+    if (hadPointer && !anyPointer) dirty = true;
+    hadPointer = anyPointer;
+    if (!(dirty || active || anyPointer)) return;
+    dirty = false;
+    ctx.clearRect(0, 0, W, H);
+    drawOsControl(ctx, now, W, H, fs);
+    if (showSkeleton) drawSkeletons(ctx, hands);
+    ctx.globalAlpha = 1;
+    return countFrame(t0);
+  }
   if (music.on) {
     frameIdle('music mode');   // the frame gesture is for diagram mode only
     const sd = checkSwipe(now, W, musicSwipeVeto);   // a strum across strings never clears them, nor does a clap
@@ -196,6 +211,7 @@ window.addEventListener('keydown', (e) => {
   let chip = null;
   const cap = k.length === 1 ? k.toUpperCase() : k === 'arrowright' ? '\u2192' : k === 'arrowleft' ? '\u2190' : e.key;
   if (k === 'k') { toggleMusic(); chip = [cap, music.on ? 'music mode' : 'diagram mode']; }
+  else if (k === 'e') { toggleOsControl(); chip = [cap, osControl.on ? 'laptop control on' : 'diagram mode']; }
   else if (music.on && k === 'c') { clearStrings(); chip = [cap, 'clear strings']; }
   else if (music.on && k === 'p') { dropPreset(); chip = [cap, 'strings']; }
   // Z: the music look, cycling fire (heat colours, the default), arc (white and one accent), spectrum (colour by pitch).
@@ -244,6 +260,7 @@ window.addEventListener('keyup', (e) => {
 
 /** Music mode on or off: the diagram and panel fade out and are kept, the strings layer fades in. */
 function toggleMusic() {
+  if (osControl.on) leaveOsControl();
   dropGrabs();
   if (music.on) leaveMusic(); else enterMusic();
   canvas.classList.toggle('faded', music.on);
@@ -251,7 +268,26 @@ function toggleMusic() {
   screenEl.classList.toggle('faded', music.on);
   liveEl.classList.toggle('faded', music.on);
   mcanvas.classList.toggle('faded', !music.on);
+  modeLabel.textContent = 'MUSIC';
   modeLabel.classList.toggle('hidden', !music.on);
+  dirty = true;
+}
+
+/** Laptop Control mode on or off: hand gestures drive the Windows mouse & keyboard. */
+function toggleOsControl() {
+  if (music.on) {
+    leaveMusic();
+    mcanvas.classList.add('faded');
+  }
+  dropGrabs();
+  if (osControl.on) leaveOsControl(); else enterOsControl();
+  canvas.classList.remove('faded');
+  setGlassHidden(osControl.on);
+  screenEl.classList.toggle('faded', osControl.on);
+  liveEl.classList.toggle('faded', osControl.on);
+  modeLabel.textContent = 'LAPTOP CONTROL';
+  modeLabel.classList.toggle('hidden', !osControl.on);
+  showCaption(osControl.on ? 'laptop control on: pinch=left click, middle pinch=right click, E to exit' : 'laptop control off', true, 2200);
   dirty = true;
 }
 
