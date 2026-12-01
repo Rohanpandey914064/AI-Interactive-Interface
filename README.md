@@ -96,10 +96,11 @@ Music mode:
 
 Laptop Control mode (Windows, press `E` to toggle):
 
-- **Move primary hand**: move the Windows mouse cursor across your screen.
-- **Thumb + index pinch**: left click (hold to drag & drop).
-- **Thumb + middle finger pinch**: right click.
-- **Second hand pinch + move up/down**: scroll wheel.
+- **Right hand, only index finger up (other fingers curled)**: relative touchpad-style cursor movement from wherever your hand is.
+- **Right hand, double thumb + index pinch**: left click.
+- **Right hand, double thumb + middle pinch**: right click.
+- **Left hand, hold thumb + index pinch**: smooth scroll up.
+- **Left hand, hold thumb + middle pinch**: smooth scroll down.
 - **Open hand swiped sideways**: switch windows (`Alt+Tab`).
 
 The mouse works too: pressing the left button is a pinch.
