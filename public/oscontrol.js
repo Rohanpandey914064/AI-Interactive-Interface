@@ -19,10 +19,12 @@ export const osControl = {
   cursorY: 0.5,
 };
 
-const SENSITIVITY = 2.6;       // relative finger travel multiplier (touchpad feel)
-const DEADZONE = 0.0022;       // ignore tiny tremor / accidental micro-movement
-const SMOOTH = 0.52;           // velocity smoothing for cursor
-const MOVE_INTERVAL_MS = 16;
+const BASE_GAIN = 1.6;         // precise gain for small/slow movements
+const ACCEL_SLOPE = 160;       // ramps gain up smoothly on faster moves
+const MAX_GAIN = 5.0;          // cap for fast across-screen flicks
+const DEADZONE = 0.0004;       // tiny noise floor (One-Euro knuckle is already filtered)
+const SMOOTH = 0.38;           // buttery EMA smoothing for cursor velocity
+const MOVE_INTERVAL_MS = 12;   // ~80 Hz update cap for fluid cursor motion
 const DOUBLE_PINCH_MS = 900;   // comfortable window between 2 pinches
 const CLICK_PINCH_ON = 0.34;   // easy pinch threshold
 const CLICK_PINCH_OFF = 0.39;  // small release resets immediately for 2nd pinch
@@ -69,7 +71,7 @@ function postOs(payload) {
 function sendMove(nx, ny) {
   const now = performance.now();
   if (moveInFlight || now - lastMoveAt < MOVE_INTERVAL_MS) return;
-  if (Math.abs(nx - lastSentX) < 0.001 && Math.abs(ny - lastSentY) < 0.001) return;
+  if (Math.abs(nx - lastSentX) < 0.0005 && Math.abs(ny - lastSentY) < 0.0005) return;
   lastMoveAt = now;
   lastSentX = nx;
   lastSentY = ny;
@@ -175,9 +177,10 @@ export function updateOsControl(now, W, H) {
     const fastMove = Math.hypot(right.palmVx || 0, right.palmVy || 0) / Math.max(1, W) > FAST_MOVE_VETO;
 
     // 1. Relative touchpad-style movement when hand is closed (fist)
+    // Uses One-Euro smoothed middle-knuckle (landmark 9) + mouse acceleration curve
     if (fist && now >= freezeCursorUntil) {
-      const tx = right.palmX;
-      const ty = right.palmY;
+      const tx = right.pts[18];
+      const ty = right.pts[19];
       if (!wasPointing) {
         wasPointing = true;
         prevTipX = tx;
@@ -188,10 +191,12 @@ export function updateOsControl(now, W, H) {
         let dy = (ty - prevTipY) / Math.max(1, H);
         prevTipX = tx;
         prevTipY = ty;
-        if (Math.hypot(dx, dy) < DEADZONE) { dx = 0; dy = 0; }
-        smoothDx += SMOOTH * (dx * SENSITIVITY - smoothDx);
-        smoothDy += SMOOTH * (dy * SENSITIVITY - smoothDy);
-        if (Math.abs(smoothDx) > 0.0002 || Math.abs(smoothDy) > 0.0002) {
+        const step = Math.hypot(dx, dy);
+        if (step < DEADZONE) { dx = 0; dy = 0; }
+        const gain = Math.min(MAX_GAIN, BASE_GAIN + step * ACCEL_SLOPE);
+        smoothDx += SMOOTH * (dx * gain - smoothDx);
+        smoothDy += SMOOTH * (dy * gain - smoothDy);
+        if (Math.abs(smoothDx) > 0.0001 || Math.abs(smoothDy) > 0.0001) {
           osControl.cursorX = Math.max(0, Math.min(1, osControl.cursorX + smoothDx));
           osControl.cursorY = Math.max(0, Math.min(1, osControl.cursorY + smoothDy));
           sendMove(osControl.cursorX, osControl.cursorY);
