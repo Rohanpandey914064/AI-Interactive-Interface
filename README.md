@@ -103,6 +103,14 @@ Laptop Control mode (Windows, press `E` to toggle):
 - **Left hand, hold thumb + middle pinch**: smooth scroll down.
 - **Open hand swiped sideways**: switch windows (`Alt+Tab`).
 
+### Background System Tray App (No Browser / No Terminal)
+
+Run Laptop Control invisibly in the Windows background with a System Tray toggle (like Wi-Fi):
+
+1. Install Python dependencies once: `pip install mediapipe opencv-python pystray pillow`
+2. Double-click `Launch Laptop Control.vbs` (runs silently with no terminal or browser window).
+3. Use the green/gray icon in your Windows System Tray (bottom-right near the clock) to **Turn ON / OFF** or enable **Start with Windows**.
+
 The mouse works too: pressing the left button is a pinch.
 
 ## Keys

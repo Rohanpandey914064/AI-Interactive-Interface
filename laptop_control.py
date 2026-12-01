@@ -1,0 +1,391 @@
+"""Background Windows System Tray app for hand-gesture laptop control.
+
+Runs invisibly (via pythonw.exe) with a tray icon near the clock/Wi-Fi area:
+- Click / Toggle ON-OFF to enable/disable webcam hand tracking (releases camera when OFF).
+- Right hand closed fist: smooth accelerated cursor movement.
+- Right hand open + double thumb+index pinch: Left Click.
+- Right hand open + double thumb+middle pinch: Right Click.
+- Left hand hold thumb+index pinch: smooth Scroll UP.
+- Left hand hold thumb+middle pinch: smooth Scroll DOWN.
+- Open hand horizontal swipe: Alt+Tab window switch.
+"""
+
+import ctypes
+import math
+import os
+import threading
+import time
+from pathlib import Path
+
+import cv2
+import mediapipe as mp
+from mediapipe.tasks import python as mp_python
+from mediapipe.tasks.python import vision as mp_vision
+from PIL import Image, ImageDraw
+import pystray
+
+ROOT = Path(__file__).resolve().parent
+MODEL_PATH = ROOT / "vendor" / "hand_landmarker.task"
+STARTUP_VBS = Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / "AI-Laptop-Control.vbs"
+LAUNCHER_VBS = ROOT / "Launch Laptop Control.vbs"
+
+# --- Windows user32 input helpers ---
+user32 = ctypes.windll.user32
+SCREEN_W = user32.GetSystemMetrics(0)
+SCREEN_H = user32.GetSystemMetrics(1)
+
+MOUSEEVENTF_LEFTDOWN = 0x0002
+MOUSEEVENTF_LEFTUP = 0x0004
+MOUSEEVENTF_RIGHTDOWN = 0x0008
+MOUSEEVENTF_RIGHTUP = 0x0010
+MOUSEEVENTF_WHEEL = 0x0800
+KEYEVENTF_KEYUP = 0x0002
+VK_MENU = 0x12
+VK_SHIFT = 0x10
+VK_TAB = 0x09
+
+
+def win_move(nx: float, ny: float):
+    px = max(0, min(SCREEN_W - 1, int(round(nx * (SCREEN_W - 1)))))
+    py = max(0, min(SCREEN_H - 1, int(round(ny * (SCREEN_H - 1)))))
+    user32.SetCursorPos(px, py)
+
+
+def win_left_click():
+    user32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
+    user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+
+
+def win_right_click():
+    user32.mouse_event(MOUSEEVENTF_RIGHTDOWN, 0, 0, 0, 0)
+    user32.mouse_event(MOUSEEVENTF_RIGHTUP, 0, 0, 0, 0)
+
+
+def win_scroll(delta: int):
+    user32.mouse_event(MOUSEEVENTF_WHEEL, 0, 0, int(delta), 0)
+
+
+def win_alt_tab(reverse: bool = False):
+    user32.keybd_event(VK_MENU, 0, 0, 0)
+    if reverse:
+        user32.keybd_event(VK_SHIFT, 0, 0, 0)
+    user32.keybd_event(VK_TAB, 0, 0, 0)
+    user32.keybd_event(VK_TAB, 0, KEYEVENTF_KEYUP, 0)
+    if reverse:
+        user32.keybd_event(VK_SHIFT, 0, KEYEVENTF_KEYUP, 0)
+    user32.keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0)
+
+
+# --- Tuned gesture constants (matching public/oscontrol.js) ---
+BASE_GAIN = 1.6
+ACCEL_SLOPE = 160.0
+MAX_GAIN = 5.0
+DEADZONE = 0.0004
+SMOOTH = 0.38
+DOUBLE_PINCH_S = 0.90
+CLICK_PINCH_ON = 0.34
+CLICK_PINCH_OFF = 0.39
+CLICK_FREEZE_S = 0.16
+FAST_MOVE_VETO = 0.45
+SCROLL_INTERVAL_S = 0.028
+SCROLL_STEP = 38
+
+
+def dist2d(a, b) -> float:
+    return math.hypot(a.x - b.x, a.y - b.y)
+
+
+def hand_size(lm) -> float:
+    return max(1e-4, dist2d(lm[0], lm[9]))
+
+
+def finger_gap(lm, tip_idx: int) -> float:
+    return dist2d(lm[4], lm[tip_idx]) / hand_size(lm)
+
+
+def is_fist(lm) -> bool:
+    w = lm[0]
+    return (
+        dist2d(w, lm[8]) < dist2d(w, lm[6]) * 1.15
+        and dist2d(w, lm[12]) < dist2d(w, lm[10]) * 1.15
+        and dist2d(w, lm[16]) < dist2d(w, lm[14]) * 1.15
+        and dist2d(w, lm[20]) < dist2d(w, lm[18]) * 1.15
+    )
+
+
+def is_open_hand(lm) -> bool:
+    w = lm[0]
+    return (
+        dist2d(w, lm[8]) > dist2d(w, lm[6]) * 1.25
+        and dist2d(w, lm[12]) > dist2d(w, lm[10]) * 1.25
+        and dist2d(w, lm[16]) > dist2d(w, lm[14]) * 1.25
+        and dist2d(w, lm[20]) > dist2d(w, lm[18]) * 1.25
+    )
+
+
+class HandController:
+    def __init__(self):
+        self.enabled = True
+        self.stop_event = threading.Event()
+        self.cursor_x = 0.5
+        self.cursor_y = 0.5
+        self.thread = threading.Thread(target=self._loop, daemon=True)
+
+    def start(self):
+        self.thread.start()
+
+    def stop(self):
+        self.stop_event.set()
+
+    def _loop(self):
+        base_options = mp_python.BaseOptions(model_asset_path=str(MODEL_PATH))
+        options = mp_vision.HandLandmarkerOptions(
+            base_options=base_options,
+            running_mode=mp_vision.RunningMode.VIDEO,
+            num_hands=2,
+            min_hand_detection_confidence=0.55,
+            min_hand_presence_confidence=0.55,
+            min_tracking_confidence=0.55,
+        )
+        landmarker = mp_vision.HandLandmarker.create_from_options(options)
+
+        cap = None
+        was_fist = False
+        prev_kx = prev_ky = 0.0
+        smooth_dx = smooth_dy = 0.0
+        idx_down = mid_down = False
+        idx_first_at = mid_first_at = 0.0
+        freeze_until = 0.0
+        left_idx_down = left_mid_down = False
+        last_scroll_at = 0.0
+        last_alt_tab_at = 0.0
+        swipe_hist = []
+        last_ts_ms = 0
+        prev_palm_x = prev_palm_y = None
+        prev_palm_t = 0.0
+
+        try:
+            while not self.stop_event.is_set():
+                if not self.enabled:
+                    if cap is not None:
+                        cap.release()
+                        cap = None
+                    was_fist = False
+                    idx_down = mid_down = left_idx_down = left_mid_down = False
+                    swipe_hist.clear()
+                    time.sleep(0.15)
+                    continue
+
+                if cap is None:
+                    cap = cv2.VideoCapture(0, cv2.CAP_DSHOW)
+                    cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+                    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+                    cap.set(cv2.CAP_PROP_FPS, 30)
+                    if not cap.isOpened():
+                        cap.release()
+                        cap = None
+                        time.sleep(1.0)
+                        continue
+
+                ok, frame = cap.read()
+                if not ok:
+                    time.sleep(0.02)
+                    continue
+
+                frame = cv2.flip(frame, 1)  # mirror like webcam
+                rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                mp_img = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
+                now = time.monotonic()
+                ts_ms = max(last_ts_ms + 1, int(now * 1000))
+                last_ts_ms = ts_ms
+
+                res = landmarker.detect_for_video(mp_img, ts_ms)
+                right_lm = None
+                left_lm = None
+                if res.hand_landmarks and res.handedness:
+                    for lm, hd in zip(res.hand_landmarks, res.handedness):
+                        label = hd[0].category_name.lower()
+                        # In mirrored frame, MediaPipe "Right" corresponds to user's right hand
+                        if label == "right" and right_lm is None:
+                            right_lm = lm
+                        elif label == "left" and left_lm is None:
+                            left_lm = lm
+                        elif right_lm is None:
+                            right_lm = lm
+
+                # --- RIGHT HAND: fist = move cursor, open = pause + double-pinch clicks ---
+                if right_lm is not None:
+                    fist = is_fist(right_lm)
+                    i_gap = finger_gap(right_lm, 8)
+                    m_gap = finger_gap(right_lm, 12)
+
+                    palm_x, palm_y = right_lm[9].x, right_lm[9].y
+                    fast_move = False
+                    if prev_palm_x is not None and now - prev_palm_t > 1e-3:
+                        spd = math.hypot(palm_x - prev_palm_x, palm_y - prev_palm_y) / (now - prev_palm_t)
+                        fast_move = spd > FAST_MOVE_VETO
+                    prev_palm_x, prev_palm_y, prev_palm_t = palm_x, palm_y, now
+
+                    if fist and now >= freeze_until:
+                        if not was_fist:
+                            was_fist = True
+                            prev_kx, prev_ky = palm_x, palm_y
+                            smooth_dx = smooth_dy = 0.0
+                        else:
+                            dx = palm_x - prev_kx
+                            dy = palm_y - prev_ky
+                            prev_kx, prev_ky = palm_x, palm_y
+                            step = math.hypot(dx, dy)
+                            if step < DEADZONE:
+                                dx = dy = 0.0
+                            gain = min(MAX_GAIN, BASE_GAIN + step * ACCEL_SLOPE)
+                            smooth_dx += SMOOTH * (dx * gain - smooth_dx)
+                            smooth_dy += SMOOTH * (dy * gain - smooth_dy)
+                            if abs(smooth_dx) > 1e-4 or abs(smooth_dy) > 1e-4:
+                                self.cursor_x = max(0.0, min(1.0, self.cursor_x + smooth_dx))
+                                self.cursor_y = max(0.0, min(1.0, self.cursor_y + smooth_dy))
+                                win_move(self.cursor_x, self.cursor_y)
+                    else:
+                        was_fist = False
+                        smooth_dx = smooth_dy = 0.0
+
+                    if not fist and not fast_move and not mid_down:
+                        if not idx_down and i_gap < CLICK_PINCH_ON:
+                            idx_down = True
+                            freeze_until = now + CLICK_FREEZE_S
+                            if now - idx_first_at <= DOUBLE_PINCH_S:
+                                idx_first_at = 0.0
+                                win_left_click()
+                            else:
+                                idx_first_at = now
+                        elif idx_down and i_gap > CLICK_PINCH_OFF:
+                            idx_down = False
+                            freeze_until = now + CLICK_FREEZE_S
+                    elif fist:
+                        idx_down = False
+
+                    if not fist and not fast_move and not idx_down:
+                        if not mid_down and m_gap < CLICK_PINCH_ON + 0.02:
+                            mid_down = True
+                            freeze_until = now + CLICK_FREEZE_S
+                            if now - mid_first_at <= DOUBLE_PINCH_S:
+                                mid_first_at = 0.0
+                                win_right_click()
+                            else:
+                                mid_first_at = now
+                        elif mid_down and m_gap > CLICK_PINCH_OFF + 0.02:
+                            mid_down = False
+                            freeze_until = now + CLICK_FREEZE_S
+                    elif fist:
+                        mid_down = False
+
+                    # Open-hand horizontal swipe -> Alt+Tab
+                    if is_open_hand(right_lm) and now - last_alt_tab_at > 0.9:
+                        swipe_hist.append((now, palm_x))
+                        swipe_hist = [(t, x) for t, x in swipe_hist if now - t <= 0.35]
+                        if len(swipe_hist) >= 4:
+                            dx_swipe = swipe_hist[-1][1] - swipe_hist[0][1]
+                            if abs(dx_swipe) > 0.28:
+                                last_alt_tab_at = now
+                                swipe_hist.clear()
+                                win_alt_tab(reverse=(dx_swipe < 0))
+                    else:
+                        swipe_hist.clear()
+                else:
+                    was_fist = False
+                    idx_down = mid_down = False
+                    prev_palm_x = None
+                    swipe_hist.clear()
+
+                # --- LEFT HAND: hold thumb+index pinch = scroll UP, thumb+middle pinch = scroll DOWN ---
+                if left_lm is not None:
+                    li_gap = finger_gap(left_lm, 8)
+                    lm_gap = finger_gap(left_lm, 12)
+                    if not left_mid_down:
+                        if not left_idx_down and li_gap < CLICK_PINCH_ON:
+                            left_idx_down = True
+                        elif left_idx_down and li_gap > CLICK_PINCH_OFF:
+                            left_idx_down = False
+                    if not left_idx_down:
+                        if not left_mid_down and lm_gap < CLICK_PINCH_ON + 0.02:
+                            left_mid_down = True
+                        elif left_mid_down and lm_gap > CLICK_PINCH_OFF + 0.02:
+                            left_mid_down = False
+                    if (left_idx_down or left_mid_down) and now - last_scroll_at >= SCROLL_INTERVAL_S:
+                        last_scroll_at = now
+                        win_scroll(SCROLL_STEP if left_idx_down else -SCROLL_STEP)
+                else:
+                    left_idx_down = left_mid_down = False
+        finally:
+            if cap is not None:
+                cap.release()
+            landmarker.close()
+
+
+def make_tray_icon(active: bool) -> Image.Image:
+    img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    bg = (16, 185, 129, 255) if active else (100, 116, 139, 255)
+    d.ellipse((6, 6, 58, 58), fill=bg, outline=(255, 255, 255, 220), width=4)
+    d.ellipse((24, 24, 40, 40), fill=(255, 255, 255, 255))
+    return img
+
+
+def is_startup_enabled() -> bool:
+    return STARTUP_VBS.exists()
+
+
+def toggle_startup():
+    if STARTUP_VBS.exists():
+        STARTUP_VBS.unlink(missing_ok=True)
+    else:
+        STARTUP_VBS.parent.mkdir(parents=True, exist_ok=True)
+        STARTUP_VBS.write_text(LAUNCHER_VBS.read_text(encoding="utf-8"), encoding="utf-8")
+
+
+def main():
+    ctrl = HandController()
+    ctrl.start()
+
+    def refresh(icon):
+        icon.icon = make_tray_icon(ctrl.enabled)
+        icon.title = f"AI Laptop Control ({'ON' if ctrl.enabled else 'OFF'})"
+
+    def on_toggle(icon, _item):
+        ctrl.enabled = not ctrl.enabled
+        refresh(icon)
+
+    def on_startup(icon, _item):
+        toggle_startup()
+        icon.update_menu()
+
+    def on_quit(icon, _item):
+        ctrl.stop()
+        icon.stop()
+
+    menu = pystray.Menu(
+        pystray.MenuItem(
+            lambda _i: "Turn OFF" if ctrl.enabled else "Turn ON",
+            on_toggle,
+            default=True,
+        ),
+        pystray.MenuItem(
+            "Start with Windows",
+            on_startup,
+            checked=lambda _i: is_startup_enabled(),
+        ),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem("Quit", on_quit),
+    )
+
+    tray = pystray.Icon(
+        "ai-laptop-control",
+        make_tray_icon(True),
+        "AI Laptop Control (ON)",
+        menu,
+    )
+    tray.run()
+
+
+if __name__ == "__main__":
+    main()
