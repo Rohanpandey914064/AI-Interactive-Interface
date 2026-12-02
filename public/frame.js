@@ -10,8 +10,8 @@ import { spotEvent } from './tags.js';
 
 // Thresholds. Lengths are in hand sizes (wrist to middle knuckle), like the pinch; frame
 // distances are in frame widths (W).
-const ANGLE_MIN = 50;        // degrees between thumb and index: a loose L still counts...
-const ANGLE_MAX = 130;       // ...and a wide one; a flat open hand sits lower, about 20 to 45
+const ANGLE_MIN = 40;        // degrees between thumb and index: a loose L still counts...
+const ANGLE_MAX = 140;       // ...and a wide one; a flat open hand sits lower, about 20 to 45
 const THUMB_LEN = 0.45;      // thumb knuckle to tip: shorter means the thumb is folded in
 const INDEX_EXT = 0.12;      // index tip this much further from the wrist than its middle joint: extended
 const STRAIGHT = 0.8;        // a finger's base to tip over its summed joint lengths: below is bent
@@ -19,9 +19,9 @@ const FINGER_EXT = 0.12;     // middle, ring, little finger: extended past this 
 const OPEN_MAX = 2;          // at most this many of those three extended, so a flat open hand is not an L
 const DX_MIN = 0.12;         // corners at least this far apart sideways: a real frame, not hands together
 const DX_MAX = 0.6;          // and at most this, so two hands far out at the sides are not a frame
-const DY_MIN = 0.08;         // corners at least this far apart in height: diagonally opposite corners
-const SPEED_MAX = 0.15;      // corners slower than this (W per second): held, not passing through
-const HOLD_MS = 400;         // held this long before the screen appears
+const DY_MIN = 0.04;         // corners at least this far apart in height: forgiving diagonal corners
+const SPEED_MAX = 0.25;      // corners slower than this (W per second): held, not passing through
+const HOLD_MS = 300;         // held this long before the screen appears
 const LOST_MS = 150;         // one hand may drop out of tracking this long during the hold
 const BREAK_MS = 120;        // a pose check may fail this long (one or two frames) without resetting the hold
 const COOLDOWN_MS = 1000;    // after a summon, nothing for this long

@@ -16,13 +16,13 @@
 
 import { hands, HIST_LEN } from './tracking.js';
 
-const WINDOW_MS = 350;
-const TRAVEL = 0.3;
-const LOSS_WINDOW_MS = 200;
-const LOSS_TRAVEL = 0.22;
+const WINDOW_MS = 420;
+const TRAVEL = 0.22;
+const LOSS_WINDOW_MS = 220;
+const LOSS_TRAVEL = 0.18;
 const LOST_MS = 90;
 const EDGE = 0.05;
-const OPEN_SHARE = 0.6;
+const OPEN_SHARE = 0.5;
 const COOLDOWN_MS = 1500;
 const SLACK_MS = 40;   // one camera frame, so a sample just outside a window edge still counts
 

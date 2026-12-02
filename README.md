@@ -33,6 +33,7 @@ Look for the circle icon in the Windows System Tray (bottom-right near the clock
 - **Gray icon**: Hand control is **OFF** (webcam is released and camera LED turns off).
 - **Right-click / Click the icon**:
   - **Turn ON / Turn OFF** — Toggle hand tracking anytime.
+  - **Overlay Studio (Shift+A)** — Toggle the transparent desktop overlay with **air musical strings** and **floating live window sharing** (drag, resize, Focus/Restore, Minimize).
   - **Start with Windows** — Auto-start silently when Windows boots.
   - **Quit** — Exit the background app completely.
 
