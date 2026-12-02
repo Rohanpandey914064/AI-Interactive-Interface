@@ -351,6 +351,11 @@ def toggle_startup():
 
 
 def main():
+    # Prevent duplicate tray instances if the app icon is clicked more than once
+    mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "Global\\AILaptopControlTrayMutex")
+    if ctypes.windll.kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+        return
+
     ctrl = HandController()
     ctrl.start()
 
