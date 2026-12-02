@@ -222,13 +222,13 @@ class HandController:
                         elif right_lm is None:
                             right_lm = lm
 
-                # Feed fingertip positions to Overlay Studio when active
+                # When Overlay Studio (Shift+A) is active, route hands exclusively to it (no overlap)
                 if self.overlay is not None and self.overlay.active:
-                    tips = []
-                    for lm in (right_lm, left_lm):
-                        if lm is not None:
-                            tips.append((1.0 - lm[8].x, lm[8].y))
-                    self.overlay.update_hand_tips(tips)
+                    self.overlay.update_hands(right_lm, left_lm)
+                    was_fist = False
+                    idx_down = mid_down = left_idx_down = left_mid_down = False
+                    swipe_hist.clear()
+                    continue
 
                 # --- RIGHT HAND: fist = move cursor, open = pause + double-pinch clicks ---
                 if right_lm is not None:

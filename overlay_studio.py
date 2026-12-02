@@ -1,10 +1,10 @@
 """Transparent Always-On-Top Overlay Studio for Windows (toggled via Shift+A).
 
-Features:
-- Floating glowing musical strings across your desktop (pluck with fingertip or mouse).
-- Floating live Window / Screen Share card (capture any app via PrintWindow, drag, resize,
-  click/interact, restore or minimize from the floating card).
-- Runs over any Windows app with transparent click-through background (#010203).
+Uses original Studio gestures when Shift+A is active (isolated from normal Laptop Control):
+- Fingertip across strings: pluck glowing musical strings (with Karplus-Strong audio).
+- Pinch & drag on Shared Window card: move card; two-hand pinch: resize card.
+- Double thumb+index pinch inside Shared Window card: focus & click inside that window.
+- Open-hand sideways swipe: toggle strings.
 """
 
 import ctypes
@@ -41,6 +41,12 @@ SW_RESTORE = 9
 SW_MINIMIZE = 6
 PW_RENDERFULLCONTENT = 2
 SRCCOPY = 0x00CC0020
+MOUSEEVENTF_LEFTDOWN = 0x0002
+MOUSEEVENTF_LEFTUP = 0x0004
+
+PINCH_ON = 0.34
+PINCH_OFF = 0.39
+DOUBLE_PINCH_S = 0.90
 
 
 class BITMAPINFOHEADER(ctypes.Structure):
@@ -57,6 +63,24 @@ class BITMAPINFOHEADER(ctypes.Structure):
         ("biClrUsed", wintypes.DWORD),
         ("biClrImportant", wintypes.DWORD),
     ]
+
+
+def _dist2d(a, b) -> float:
+    return math.hypot(a.x - b.x, a.y - b.y)
+
+
+def _pinch_gap(lm) -> float:
+    hs = max(1e-4, _dist2d(lm[0], lm[9]))
+    return _dist2d(lm[4], lm[8]) / hs
+
+
+def _is_open(lm) -> bool:
+    w = lm[0]
+    return (
+        _dist2d(w, lm[8]) > _dist2d(w, lm[6]) * 1.25
+        and _dist2d(w, lm[12]) > _dist2d(w, lm[10]) * 1.25
+        and _dist2d(w, lm[16]) > _dist2d(w, lm[14]) * 1.25
+    )
 
 
 def _synth_pluck_wav(freq: float, duration: float = 0.9, rate: int = 22050) -> bytes:
@@ -146,13 +170,31 @@ def capture_window_image(hwnd: int, target_w: int, target_h: int):
     return img
 
 
+def click_in_shared_window(hwnd: int, rel_x: float, rel_y: float):
+    """Restores/focuses the shared window and clicks at normalized (rel_x, rel_y) inside it."""
+    if not user32.IsWindow(hwnd):
+        return
+    if user32.IsIconic(hwnd):
+        user32.ShowWindow(hwnd, SW_RESTORE)
+    user32.SetForegroundWindow(hwnd)
+    time.sleep(0.06)
+    rect = wintypes.RECT()
+    if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+        return
+    tx = int(rect.left + max(0.02, min(0.98, rel_x)) * (rect.right - rect.left))
+    ty = int(rect.top + max(0.02, min(0.98, rel_y)) * (rect.bottom - rect.top))
+    user32.SetCursorPos(tx, ty)
+    user32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
+    user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+
+
 class OverlayStudio:
     """Thread-safe controller for the transparent Tkinter overlay window."""
 
     def __init__(self):
         self.active = False
         self._lock = threading.Lock()
-        self._tips = []  # [(nx, ny)] normalized fingertip positions from HandController
+        self._hands = [None, None]  # [{"tip": (nx, ny), "pinch": (nx, ny), "gap": float, "open": bool, "palm_x": float}]
         self._wavs = [_synth_pluck_wav(freq) for _, freq in STRING_NOTES]
         self._root = None
         self._thread = None
@@ -161,9 +203,22 @@ class OverlayStudio:
     def set_on_close(self, cb):
         self._on_close_cb = cb
 
-    def update_hand_tips(self, tips):
+    def update_hands(self, right_lm, left_lm):
+        parsed = [None, None]
+        for idx, lm in enumerate((right_lm, left_lm)):
+            if lm is None:
+                continue
+            px = 1.0 - (lm[4].x + lm[8].x) * 0.5
+            py = (lm[4].y + lm[8].y) * 0.5
+            parsed[idx] = {
+                "tip": (1.0 - lm[8].x, lm[8].y),
+                "pinch": (px, py),
+                "gap": _pinch_gap(lm),
+                "open": _is_open(lm),
+                "palm_x": 1.0 - lm[9].x,
+            }
         with self._lock:
-            self._tips = list(tips)
+            self._hands = parsed
 
     def toggle(self):
         if self.active:
@@ -210,19 +265,31 @@ class OverlayStudio:
 
         state = {
             "strings_on": True,
-            "prev_tips": [],
+            "prev_tips": [None, None],
             "vib": [0.0] * len(STRING_NOTES),
             "last_pluck": [0.0] * len(STRING_NOTES),
             "share_hwnd": 0,
             "share_title": "",
-            "card_x": int(sw * 0.62),
-            "card_y": int(sh * 0.18),
-            "card_w": 420,
-            "card_h": 270,
+            "card_x": int(sw * 0.58),
+            "card_y": int(sh * 0.16),
+            "card_w": 440,
+            "card_h": 280,
             "photo": None,
             "drag_mode": None,
             "drag_ox": 0,
             "drag_oy": 0,
+            # Hand gesture state inside Overlay Studio
+            "pinch_down": [False, False],
+            "first_pinch_at": [0.0, 0.0],
+            "grab_hand": -1,
+            "grab_ox": 0.0,
+            "grab_oy": 0.0,
+            "resize_dist": 0.0,
+            "resize_w": 0,
+            "swipe_hist": [],
+            "last_swipe": 0.0,
+            "badge": "",
+            "badge_until": 0.0,
         }
 
         # --- Top floating toolbar ---
@@ -302,13 +369,12 @@ class OverlayStudio:
             font=("Segoe UI", 9), padx=10, pady=4, cursor="hand2", command=close_overlay
         ).pack(side="left", padx=3, pady=3)
 
-        # --- Mouse interaction on canvas (strings + floating card) ---
+        # --- Mouse interaction on canvas ---
         def on_mouse_down(e):
             hwnd = state["share_hwnd"]
             if hwnd:
                 cx, cy, cw, ch = state["card_x"], state["card_y"], state["card_w"], state["card_h"]
                 if cx <= e.x <= cx + cw and cy <= e.y <= cy + 28:
-                    # Header buttons: Close / Min / Focus
                     if e.x >= cx + cw - 28:
                         state["share_hwnd"] = 0
                         return
@@ -329,9 +395,9 @@ class OverlayStudio:
                     state["drag_oy"] = e.y
                     return
                 if cx <= e.x <= cx + cw and cy + 28 <= e.y <= cy + ch:
-                    # Clicking inside the shared preview focuses/restores the real app
-                    user32.ShowWindow(hwnd, SW_RESTORE)
-                    user32.SetForegroundWindow(hwnd)
+                    rel_x = (e.x - cx) / max(1, cw)
+                    rel_y = (e.y - (cy + 28)) / max(1, ch - 28)
+                    threading.Thread(target=click_in_shared_window, args=(hwnd, rel_x, rel_y), daemon=True).start()
                     return
 
         def on_mouse_move(e):
@@ -345,9 +411,6 @@ class OverlayStudio:
                 state["drag_oy"] = e.y
                 state["card_w"] = max(240, min(sw - state["card_x"], state["card_w"] + dx))
                 state["card_h"] = max(160, min(sh - state["card_y"], state["card_h"] + dy))
-            elif state["strings_on"]:
-                with self._lock:
-                    self._tips = [(e.x / sw, e.y / sh)]
 
         def on_mouse_up(_e):
             state["drag_mode"] = None
@@ -371,9 +434,77 @@ class OverlayStudio:
             canvas.delete("all")
 
             with self._lock:
-                tips = [(nx * sw, ny * sh) for nx, ny in self._tips]
+                hs = [dict(h) if h else None for h in self._hands]
 
-            # 1. Draw & pluck 8 horizontal musical strings on the left/center stage
+            # Update pinch states + card gestures (grab, resize, double-pinch click inside shared window)
+            cx, cy, cw, ch = state["card_x"], state["card_y"], state["card_w"], state["card_h"]
+            hwnd = state["share_hwnd"]
+
+            for hi in (0, 1):
+                h = hs[hi]
+                if not h:
+                    state["pinch_down"][hi] = False
+                    if state["grab_hand"] == hi:
+                        state["grab_hand"] = -1
+                    continue
+                px, py = h["pinch"][0] * sw, h["pinch"][1] * sh
+                if not state["pinch_down"][hi] and h["gap"] < PINCH_ON:
+                    state["pinch_down"][hi] = True
+                    # Double-pinch inside shared window card -> click inside shared window
+                    if hwnd and cx <= px <= cx + cw and cy + 28 <= py <= cy + ch:
+                        if now - state["first_pinch_at"][hi] <= DOUBLE_PINCH_S:
+                            state["first_pinch_at"][hi] = 0.0
+                            rel_x = (px - cx) / max(1, cw)
+                            rel_y = (py - (cy + 28)) / max(1, ch - 28)
+                            state["badge"] = "CLICKED WINDOW"
+                            state["badge_until"] = now + 0.7
+                            threading.Thread(target=click_in_shared_window, args=(hwnd, rel_x, rel_y), daemon=True).start()
+                        else:
+                            state["first_pinch_at"][hi] = now
+                            state["badge"] = "PINCH 1/2"
+                            state["badge_until"] = now + DOUBLE_PINCH_S
+                    # Single pinch on card header -> grab/move card
+                    elif hwnd and cx - 20 <= px <= cx + cw + 20 and cy - 20 <= py <= cy + 40 and state["grab_hand"] == -1:
+                        state["grab_hand"] = hi
+                        state["grab_ox"] = px - cx
+                        state["grab_oy"] = py - cy
+                elif state["pinch_down"][hi] and h["gap"] > PINCH_OFF:
+                    state["pinch_down"][hi] = False
+                    if state["grab_hand"] == hi:
+                        state["grab_hand"] = -1
+
+            # Two-hand pinch on card -> resize card
+            if hwnd and state["pinch_down"][0] and state["pinch_down"][1] and hs[0] and hs[1]:
+                p0 = (hs[0]["pinch"][0] * sw, hs[0]["pinch"][1] * sh)
+                p1 = (hs[1]["pinch"][0] * sw, hs[1]["pinch"][1] * sh)
+                dist = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
+                if state["resize_dist"] <= 0:
+                    state["resize_dist"] = max(40.0, dist)
+                    state["resize_w"] = cw
+                else:
+                    scale = dist / state["resize_dist"]
+                    new_w = int(max(240, min(sw - cx, state["resize_w"] * scale)))
+                    state["card_w"] = new_w
+                    state["card_h"] = int(new_w * 0.63)
+            else:
+                state["resize_dist"] = 0.0
+                if state["grab_hand"] in (0, 1) and hs[state["grab_hand"]] and state["pinch_down"][state["grab_hand"]]:
+                    gh = hs[state["grab_hand"]]
+                    state["card_x"] = int(max(0, min(sw - cw, gh["pinch"][0] * sw - state["grab_ox"])))
+                    state["card_y"] = int(max(50, min(sh - ch, gh["pinch"][1] * sh - state["grab_oy"])))
+
+            # Open-hand sideways swipe -> toggle strings
+            if hs[0] and hs[0]["open"] and not state["pinch_down"][0] and now - state["last_swipe"] > 1.2:
+                state["swipe_hist"].append((now, hs[0]["palm_x"]))
+                state["swipe_hist"] = [(t, x) for t, x in state["swipe_hist"] if now - t <= 0.35]
+                if len(state["swipe_hist"]) >= 4 and abs(state["swipe_hist"][-1][1] - state["swipe_hist"][0][1]) > 0.28:
+                    state["last_swipe"] = now
+                    state["swipe_hist"].clear()
+                    toggle_strings()
+            else:
+                state["swipe_hist"].clear()
+
+            # 1. Draw & pluck 8 horizontal musical strings
             if state["strings_on"]:
                 sx1 = int(sw * 0.08)
                 sx2 = int(sw * 0.54)
@@ -382,11 +513,13 @@ class OverlayStudio:
 
                 for i, (note_name, _) in enumerate(STRING_NOTES):
                     sy = top_y + i * gap_y
-                    # Check fingertip crossing
-                    for ti, (tx, ty) in enumerate(tips):
-                        if sx1 <= tx <= sx2 and ti < len(state["prev_tips"]):
-                            _, py = state["prev_tips"][ti]
-                            if (py <= sy <= ty or ty <= sy <= py) and now - state["last_pluck"][i] > 0.12:
+                    for hi in (0, 1):
+                        h = hs[hi]
+                        pt = state["prev_tips"][hi]
+                        if h and pt is not None:
+                            tx, ty = h["tip"][0] * sw, h["tip"][1] * sh
+                            _, py = pt
+                            if sx1 <= tx <= sx2 and (py <= sy <= ty or ty <= sy <= py) and now - state["last_pluck"][i] > 0.12:
                                 state["last_pluck"][i] = now
                                 state["vib"][i] = 14.0
                                 self._play_note(i)
@@ -404,14 +537,23 @@ class OverlayStudio:
                     )
                     canvas.create_text(sx1 - 22, sy, text=note_name, fill=col, font=("Segoe UI", 9, "bold"))
 
-            state["prev_tips"] = tips
+            for hi in (0, 1):
+                h = hs[hi]
+                state["prev_tips"][hi] = (h["tip"][0] * sw, h["tip"][1] * sh) if h else None
 
-            # Draw fingertip dots
-            for tx, ty in tips:
-                canvas.create_oval(tx - 7, ty - 7, tx + 7, ty + 7, fill="#34d399", outline="#ffffff", width=2)
+            # Draw fingertip & pinch cursors
+            for hi in (0, 1):
+                h = hs[hi]
+                if not h:
+                    continue
+                tx, ty = h["tip"][0] * sw, h["tip"][1] * sh
+                col = "#38bdf8" if state["pinch_down"][hi] else "#34d399"
+                canvas.create_oval(tx - 8, ty - 8, tx + 8, ty + 8, fill=col, outline="#ffffff", width=2)
+
+            if state["badge"] and now < state["badge_until"]:
+                canvas.create_text(sw // 2, 68, text=state["badge"], fill="#38bdf8", font=("Segoe UI", 11, "bold"))
 
             # 2. Draw floating live shared window card
-            hwnd = state["share_hwnd"]
             if hwnd:
                 if not user32.IsWindow(hwnd):
                     state["share_hwnd"] = 0
@@ -438,10 +580,9 @@ class OverlayStudio:
                     else:
                         canvas.create_text(
                             cx + cw // 2, cy + ch // 2,
-                            text="Window is minimized.\nClick 'Focus' to restore & use.",
+                            text="Window is minimized.\nDouble-pinch here or click 'Focus' to use.",
                             fill="#94a3b8", font=("Segoe UI", 10), justify="center"
                         )
-                    # Resize handle
                     canvas.create_polygon(
                         cx + cw - 14, cy + ch, cx + cw, cy + ch - 14, cx + cw, cy + ch,
                         fill="#38bdf8"
