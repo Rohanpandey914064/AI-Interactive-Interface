@@ -51,15 +51,21 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       }
       'ALTTAB' {
         [WinInput]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 35
         [WinInput]::keybd_event(0x09, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 35
         [WinInput]::keybd_event(0x09, 0, 2, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 25
         [WinInput]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
       }
       'ALTSHIFTTAB' {
         [WinInput]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
         [WinInput]::keybd_event(0x10, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 35
         [WinInput]::keybd_event(0x09, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 35
         [WinInput]::keybd_event(0x09, 0, 2, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 25
         [WinInput]::keybd_event(0x10, 0, 2, [UIntPtr]::Zero)
         [WinInput]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
       }
