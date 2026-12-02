@@ -32,8 +32,6 @@ from mediapipe.tasks import python as mp_python
 from mediapipe.tasks.python import vision as mp_vision
 from PIL import Image, ImageDraw
 import pystray
-
-from overlay_studio import OverlayStudio
 MODEL_PATH = ROOT / "vendor" / "hand_landmarker.task"
 STARTUP_VBS = Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / "AI-Laptop-Control.vbs"
 LAUNCHER_VBS = ROOT / "Launch Laptop Control.vbs"
@@ -133,9 +131,8 @@ def is_open_hand(lm) -> bool:
 
 
 class HandController:
-    def __init__(self, overlay: OverlayStudio | None = None):
+    def __init__(self):
         self.enabled = True
-        self.overlay = overlay
         self.stop_event = threading.Event()
         self.cursor_x = 0.5
         self.cursor_y = 0.5
@@ -221,14 +218,6 @@ class HandController:
                             left_lm = lm
                         elif right_lm is None:
                             right_lm = lm
-
-                # When Overlay Studio (Shift+A) is active, route hands exclusively to it (no overlap)
-                if self.overlay is not None and self.overlay.active:
-                    self.overlay.update_hands(right_lm, left_lm)
-                    was_fist = False
-                    idx_down = mid_down = left_idx_down = left_mid_down = False
-                    swipe_hist.clear()
-                    continue
 
                 # --- RIGHT HAND: fist = move cursor, open = pause + double-pinch clicks ---
                 if right_lm is not None:
@@ -367,23 +356,15 @@ def main():
     if ctypes.windll.kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
         return
 
-    overlay = OverlayStudio()
-    ctrl = HandController(overlay=overlay)
+    ctrl = HandController()
     ctrl.start()
 
     def refresh(icon):
         icon.icon = make_tray_icon(ctrl.enabled)
         icon.title = f"AI Laptop Control ({'ON' if ctrl.enabled else 'OFF'})"
-        icon.update_menu()
 
     def on_toggle(icon, _item):
         ctrl.enabled = not ctrl.enabled
-        refresh(icon)
-
-    def on_overlay(icon, _item):
-        if not overlay.active and not ctrl.enabled:
-            ctrl.enabled = True
-        overlay.toggle()
         refresh(icon)
 
     def on_startup(icon, _item):
@@ -391,7 +372,6 @@ def main():
         icon.update_menu()
 
     def on_quit(icon, _item):
-        overlay.hide()
         ctrl.stop()
         icon.stop()
 
@@ -400,11 +380,6 @@ def main():
             lambda _i: "Turn OFF" if ctrl.enabled else "Turn ON",
             on_toggle,
             default=True,
-        ),
-        pystray.MenuItem(
-            "Overlay Studio (Shift+A)",
-            on_overlay,
-            checked=lambda _i: overlay.active,
         ),
         pystray.MenuItem(
             "Start with Windows",
@@ -422,28 +397,8 @@ def main():
         menu,
     )
 
-    overlay.set_on_close(lambda: refresh(tray))
-
-    def hotkey_loop():
-        was_down = False
-        last_fire = 0.0
-        while not ctrl.stop_event.is_set():
-            shift_down = bool(user32.GetAsyncKeyState(VK_SHIFT) & 0x8000)
-            a_down = bool(user32.GetAsyncKeyState(0x41) & 0x8000)
-            combo = shift_down and a_down
-            now = time.monotonic()
-            if combo and not was_down and now - last_fire > 0.45:
-                last_fire = now
-                if not overlay.active and not ctrl.enabled:
-                    ctrl.enabled = True
-                overlay.toggle()
-                refresh(tray)
-            was_down = combo
-            time.sleep(0.04)
-
     def on_setup(icon):
         icon.visible = True
-        threading.Thread(target=hotkey_loop, daemon=True).start()
 
     tray.run(setup=on_setup)
 
