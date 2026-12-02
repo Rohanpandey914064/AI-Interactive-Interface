@@ -1,23 +1,64 @@
-# AI interactive interface
+# AI Interactive Interface
 
-Control floating diagrams with your hands through your webcam, and play strings in the air.
-Ask a question out loud and Claude Code draws the answer as a diagram you can grab, throw and pull open.
+Control your **entire Windows laptop** hands-free from the System Tray, interact with floating **AI diagrams** through your webcam, and play **virtual strings** in the air.
 
-A rough demo from the video, provided as is.
+## Two Ways to Use It
 
-New here? Open `GUIDE.pdf` in this folder first: a one page visual guide to starting it and the main gestures.
+1. **Windows Background App (System Tray)** — Control mouse cursor, clicks, scroll, and window switching across your entire laptop with zero browser or terminal window open.
+2. **Interactive Browser Studio** — Ask questions out loud (or by typing) to generate interactive flow diagrams, share live windows, or switch to Air Music mode.
 
-## What you need
+---
 
-- Google Chrome, or another Chromium browser (Edge, Brave, Arc).
-- A webcam. A microphone helps (claps and speech), but the keyboard works without one.
-- Node.js 18 or newer. The code needs at least Node 16; it was tested on Node 25.
-  Get it from https://nodejs.org. Nothing else to install: there is no `npm install` step.
-- Only for asking your own questions: Claude Code, installed and signed in.
-  Music mode and the built in diagrams work without it.
-  Questions use your own Claude plan (the small Haiku model).
-- Speaking a question uses Chrome's speech recognition, which needs the internet.
-  Hand tracking runs fully on your computer.
+## 1. Windows Laptop Control (Background Tray App)
+
+Runs silently in the background with a System Tray icon (like Wi-Fi) so you can toggle hand control **ON / OFF** anytime.
+
+### Setup (One-Time)
+
+1. Make sure **Python 3.10+** (tested on Python 3.12) and a **webcam** are available.
+2. Install the required Python packages:
+   ```powershell
+   pip install mediapipe opencv-python pystray pillow
+   ```
+3. Create the **Desktop & Start Menu App Icon** and enable **Start with Windows**:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File ".\Install App Shortcut.ps1"
+   ```
+4. Double-click **`AI Laptop Control`** on your Desktop (or **`Start Laptop Control.bat`** / **`Launch Laptop Control.vbs`** in this folder).
+
+### System Tray Controls
+
+Look for the circle icon in the Windows System Tray (bottom-right near the clock / Wi-Fi):
+- **Green icon**: Hand control is **ON**.
+- **Gray icon**: Hand control is **OFF** (webcam is released and camera LED turns off).
+- **Right-click / Click the icon**:
+  - **Turn ON / Turn OFF** — Toggle hand tracking anytime.
+  - **Start with Windows** — Auto-start silently when Windows boots.
+  - **Quit** — Exit the background app completely.
+
+### Laptop Control Hand Gestures
+
+- **Right hand, closed fist**: Move the Windows mouse cursor smoothly (touchpad-style with pointer acceleration).
+- **Right hand, open hand**: Pause cursor movement right where it is.
+- **Right hand (open), double thumb + index pinch**: Left click.
+- **Right hand (open), double thumb + middle pinch**: Right click.
+- **Left hand, hold thumb + index pinch**: Smooth scroll UP.
+- **Left hand, hold thumb + middle pinch**: Smooth scroll DOWN.
+- **Right hand, open-hand sideways swipe**: Switch windows (`Alt+Tab`).
+
+---
+
+## 2. Interactive Browser Studio (Diagrams & Music)
+
+New here? Open `GUIDE.pdf` in this folder for a one-page visual guide to the diagram & music gestures.
+
+### What You Need
+
+- **Google Chrome** or another Chromium browser (Edge, Brave, Arc).
+- **Webcam** (microphone optional for claps and voice questions).
+- **Node.js 18+** (no `npm install` needed; uses built-in Node modules only).
+- **For AI-generated diagrams**: Set `GEMINI_API_KEY=...` in a `.env` file in the project root (or run inside Antigravity). Music mode and built-in diagrams (`D`, `W`) work without any API key.
+- Speaking a question uses Chrome's speech recognition (requires internet). Hand tracking runs 100% locally on your computer.
 
 ## Install and start
 
@@ -154,7 +195,8 @@ The mouse works too: pressing the left button is a pinch.
 - **Camera not found** (status says `camera unavailable`): close other apps that use the camera (Zoom, FaceTime, OBS), check the camera permission in Chrome, reload. On a Mac also check System Settings, Privacy and Security, Camera, and allow Chrome.
 - **Nothing happens on a clap**: press any key once so the microphone starts, and allow it. Keep both hands in view and clap clearly. K always works.
 - **Speech does not work**: press T and type instead. Speech needs Chrome and the internet.
-- **Questions fail**: open a terminal and run `claude`. If it is not found, install Claude Code. If it asks you to sign in, do that. Then ask again. The message on screen tells you which one it is.
+- **Questions fail**: make sure `GEMINI_API_KEY` is set in `.env` (or run from Antigravity). Check the message on screen for details.
+- **Tray app doesn't start**: verify Python packages are installed (`pip install mediapipe opencv-python pystray pillow`) and check `laptop_control.log` in this folder.
 - **It lags**: close other apps and browser tabs, press G to turn the glass blur off, or U for the clean look.
 - **Page does not load**: check that the terminal says the app is running, and that you use the same port in the address.
 
