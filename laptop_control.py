@@ -83,12 +83,14 @@ def win_alt_tab(reverse: bool = False):
     user32.keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0)
 
 
-# --- Tuned gesture constants (matching public/oscontrol.js) ---
-BASE_GAIN = 1.6
-ACCEL_SLOPE = 160.0
-MAX_GAIN = 5.0
-DEADZONE = 0.0004
-SMOOTH = 0.38
+# --- Tuned gesture constants (Windows Enhance Pointer Precision style) ---
+EPP_MIN_GAIN = 0.55      # sub-1x precision for very slow micro-aiming
+EPP_MAX_GAIN = 5.5       # high gain for fast across-screen flicks
+EPP_V_LOW = 0.04         # speed (screen/s) below which precision mode dominates
+EPP_V_HIGH = 0.42        # speed (screen/s) where max flick gain is reached
+DEADZONE = 0.0003        # tiny camera noise floor
+ALPHA_MIN = 0.24         # heavy jitter smoothing when moving slowly
+ALPHA_MAX = 0.72         # responsive low-lag smoothing on fast flicks
 DOUBLE_PINCH_S = 0.90
 CLICK_PINCH_ON = 0.34
 CLICK_PINCH_OFF = 0.39
@@ -96,6 +98,16 @@ CLICK_FREEZE_S = 0.16
 FAST_MOVE_VETO = 0.45
 SCROLL_INTERVAL_S = 0.028
 SCROLL_STEP = 38
+
+
+def epp_gain(speed: float) -> float:
+    """Windows Enhance Pointer Precision transfer curve: sub-1x slow, smooth ramp on fast flicks."""
+    if speed <= EPP_V_LOW:
+        return EPP_MIN_GAIN + (1.0 - EPP_MIN_GAIN) * (speed / EPP_V_LOW) * 0.45
+    t = min(1.0, (speed - EPP_V_LOW) / (EPP_V_HIGH - EPP_V_LOW))
+    # Smooth power curve for natural acceleration
+    curved = t ** 1.35
+    return 0.75 + (EPP_MAX_GAIN - 0.75) * curved
 
 
 def dist2d(a, b) -> float:
@@ -159,7 +171,9 @@ class HandController:
         cap = None
         was_fist = False
         prev_kx = prev_ky = 0.0
+        prev_kt = 0.0
         smooth_dx = smooth_dy = 0.0
+        last_px = last_py = -1
         idx_down = mid_down = False
         idx_first_at = mid_first_at = 0.0
         freeze_until = 0.0
@@ -236,22 +250,30 @@ class HandController:
                     if fist and now >= freeze_until:
                         if not was_fist:
                             was_fist = True
-                            prev_kx, prev_ky = palm_x, palm_y
+                            prev_kx, prev_ky, prev_kt = palm_x, palm_y, now
                             smooth_dx = smooth_dy = 0.0
                         else:
+                            dt = max(0.004, min(0.1, now - prev_kt))
                             dx = palm_x - prev_kx
                             dy = palm_y - prev_ky
-                            prev_kx, prev_ky = palm_x, palm_y
+                            prev_kx, prev_ky, prev_kt = palm_x, palm_y, now
                             step = math.hypot(dx, dy)
                             if step < DEADZONE:
                                 dx = dy = 0.0
-                            gain = min(MAX_GAIN, BASE_GAIN + step * ACCEL_SLOPE)
-                            smooth_dx += SMOOTH * (dx * gain - smooth_dx)
-                            smooth_dy += SMOOTH * (dy * gain - smooth_dy)
-                            if abs(smooth_dx) > 1e-4 or abs(smooth_dy) > 1e-4:
+                                step = 0.0
+                            speed = step / dt
+                            gain = epp_gain(speed)
+                            alpha = ALPHA_MIN + (ALPHA_MAX - ALPHA_MIN) * min(1.0, speed / EPP_V_HIGH)
+                            smooth_dx += alpha * (dx * gain - smooth_dx)
+                            smooth_dy += alpha * (dy * gain - smooth_dy)
+                            if abs(smooth_dx) > 5e-5 or abs(smooth_dy) > 5e-5:
                                 self.cursor_x = max(0.0, min(1.0, self.cursor_x + smooth_dx))
                                 self.cursor_y = max(0.0, min(1.0, self.cursor_y + smooth_dy))
-                                win_move(self.cursor_x, self.cursor_y)
+                                px = max(0, min(SCREEN_W - 1, int(round(self.cursor_x * (SCREEN_W - 1)))))
+                                py = max(0, min(SCREEN_H - 1, int(round(self.cursor_y * (SCREEN_H - 1)))))
+                                if px != last_px or py != last_py:
+                                    last_px, last_py = px, py
+                                    user32.SetCursorPos(px, py)
                     else:
                         was_fist = False
                         smooth_dx = smooth_dy = 0.0

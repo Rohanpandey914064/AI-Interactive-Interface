@@ -19,12 +19,22 @@ export const osControl = {
   cursorY: 0.5,
 };
 
-const BASE_GAIN = 1.6;         // precise gain for small/slow movements
-const ACCEL_SLOPE = 160;       // ramps gain up smoothly on faster moves
-const MAX_GAIN = 5.0;          // cap for fast across-screen flicks
-const DEADZONE = 0.0004;       // tiny noise floor (One-Euro knuckle is already filtered)
-const SMOOTH = 0.38;           // buttery EMA smoothing for cursor velocity
+const EPP_MIN_GAIN = 0.55;     // sub-1x precision for very slow micro-aiming
+const EPP_MAX_GAIN = 5.5;      // high gain for fast across-screen flicks
+const EPP_V_LOW = 0.04;        // speed (stage/s) below which precision mode dominates
+const EPP_V_HIGH = 0.42;       // speed (stage/s) where max flick gain is reached
+const DEADZONE = 0.0003;       // tiny noise floor (One-Euro knuckle is already filtered)
+const ALPHA_MIN = 0.24;        // heavy jitter smoothing when moving slowly
+const ALPHA_MAX = 0.72;        // responsive low-lag smoothing on fast flicks
 const MOVE_INTERVAL_MS = 12;   // ~80 Hz update cap for fluid cursor motion
+
+function eppGain(speed) {
+  if (speed <= EPP_V_LOW) {
+    return EPP_MIN_GAIN + (1.0 - EPP_MIN_GAIN) * (speed / EPP_V_LOW) * 0.45;
+  }
+  const t = Math.min(1.0, (speed - EPP_V_LOW) / (EPP_V_HIGH - EPP_V_LOW));
+  return 0.75 + (EPP_MAX_GAIN - 0.75) * Math.pow(t, 1.35);
+}
 const DOUBLE_PINCH_MS = 900;   // comfortable window between 2 pinches
 const CLICK_PINCH_ON = 0.34;   // easy pinch threshold
 const CLICK_PINCH_OFF = 0.39;  // small release resets immediately for 2nd pinch
@@ -41,6 +51,7 @@ let pipStatusEl = null;
 let wasPointing = false;
 let prevTipX = 0;
 let prevTipY = 0;
+let prevTipT = 0;
 let smoothDx = 0;
 let smoothDy = 0;
 let lastMoveAt = 0;
@@ -177,7 +188,7 @@ export function updateOsControl(now, W, H) {
     const fastMove = Math.hypot(right.palmVx || 0, right.palmVy || 0) / Math.max(1, W) > FAST_MOVE_VETO;
 
     // 1. Relative touchpad-style movement when hand is closed (fist)
-    // Uses One-Euro smoothed middle-knuckle (landmark 9) + mouse acceleration curve
+    // Uses One-Euro smoothed middle-knuckle (landmark 9) + Windows Enhance Pointer Precision curve
     if (fist && now >= freezeCursorUntil) {
       const tx = right.pts[18];
       const ty = right.pts[19];
@@ -185,18 +196,23 @@ export function updateOsControl(now, W, H) {
         wasPointing = true;
         prevTipX = tx;
         prevTipY = ty;
+        prevTipT = now;
         smoothDx = smoothDy = 0;
       } else {
+        const dt = Math.max(0.004, Math.min(0.1, (now - prevTipT) / 1000));
         let dx = (tx - prevTipX) / Math.max(1, W);
         let dy = (ty - prevTipY) / Math.max(1, H);
         prevTipX = tx;
         prevTipY = ty;
-        const step = Math.hypot(dx, dy);
-        if (step < DEADZONE) { dx = 0; dy = 0; }
-        const gain = Math.min(MAX_GAIN, BASE_GAIN + step * ACCEL_SLOPE);
-        smoothDx += SMOOTH * (dx * gain - smoothDx);
-        smoothDy += SMOOTH * (dy * gain - smoothDy);
-        if (Math.abs(smoothDx) > 0.0001 || Math.abs(smoothDy) > 0.0001) {
+        prevTipT = now;
+        let step = Math.hypot(dx, dy);
+        if (step < DEADZONE) { dx = 0; dy = 0; step = 0; }
+        const speed = step / dt;
+        const gain = eppGain(speed);
+        const alpha = ALPHA_MIN + (ALPHA_MAX - ALPHA_MIN) * Math.min(1, speed / EPP_V_HIGH);
+        smoothDx += alpha * (dx * gain - smoothDx);
+        smoothDy += alpha * (dy * gain - smoothDy);
+        if (Math.abs(smoothDx) > 0.00005 || Math.abs(smoothDy) > 0.00005) {
           osControl.cursorX = Math.max(0, Math.min(1, osControl.cursorX + smoothDx));
           osControl.cursorY = Math.max(0, Math.min(1, osControl.cursorY + smoothDy));
           sendMove(osControl.cursorX, osControl.cursorY);
