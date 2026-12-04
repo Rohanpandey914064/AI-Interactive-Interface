@@ -73,14 +73,21 @@ def win_scroll(delta: int):
 
 
 def win_alt_tab(reverse: bool = False):
-    user32.keybd_event(VK_MENU, 0, 0, 0)
-    if reverse:
-        user32.keybd_event(VK_SHIFT, 0, 0, 0)
-    user32.keybd_event(VK_TAB, 0, 0, 0)
-    user32.keybd_event(VK_TAB, 0, KEYEVENTF_KEYUP, 0)
-    if reverse:
-        user32.keybd_event(VK_SHIFT, 0, KEYEVENTF_KEYUP, 0)
-    user32.keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0)
+    def _send():
+        user32.keybd_event(VK_MENU, 0, 0, 0)
+        time.sleep(0.04)
+        if reverse:
+            user32.keybd_event(VK_SHIFT, 0, 0, 0)
+            time.sleep(0.02)
+        user32.keybd_event(VK_TAB, 0, 0, 0)
+        time.sleep(0.04)
+        user32.keybd_event(VK_TAB, 0, KEYEVENTF_KEYUP, 0)
+        time.sleep(0.02)
+        if reverse:
+            user32.keybd_event(VK_SHIFT, 0, KEYEVENTF_KEYUP, 0)
+        user32.keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0)
+
+    threading.Thread(target=_send, daemon=True).start()
 
 
 # --- Tuned gesture constants (Windows Enhance Pointer Precision style) ---
@@ -134,12 +141,12 @@ def is_fist(lm) -> bool:
 
 def is_open_hand(lm) -> bool:
     w = lm[0]
-    return (
-        dist2d(w, lm[8]) > dist2d(w, lm[6]) * 1.25
-        and dist2d(w, lm[12]) > dist2d(w, lm[10]) * 1.25
-        and dist2d(w, lm[16]) > dist2d(w, lm[14]) * 1.25
-        and dist2d(w, lm[20]) > dist2d(w, lm[18]) * 1.25
+    extended = sum(
+        1
+        for tip, pip in ((8, 6), (12, 10), (16, 14), (20, 18))
+        if dist2d(w, lm[tip]) > dist2d(w, lm[pip]) * 1.15
     )
+    return extended >= 3
 
 
 class HandController:
@@ -308,13 +315,16 @@ class HandController:
                     elif fist:
                         mid_down = False
 
-                    # Open-hand horizontal swipe -> Alt+Tab
-                    if is_open_hand(right_lm) and now - last_alt_tab_at > 0.9:
-                        swipe_hist.append((now, palm_x))
-                        swipe_hist = [(t, x) for t, x in swipe_hist if now - t <= 0.35]
+                    # Open-hand horizontal swipe -> Alt+Tab (forgiving of 1-frame motion blur)
+                    if now - last_alt_tab_at > 0.9:
+                        is_open = is_open_hand(right_lm) and not idx_down and not mid_down
+                        swipe_hist.append((now, palm_x, palm_y, is_open))
+                        swipe_hist = [(t, x, y, o) for t, x, y, o in swipe_hist if now - t <= 0.45]
                         if len(swipe_hist) >= 4:
+                            open_ratio = sum(1 for _, _, _, o in swipe_hist if o) / len(swipe_hist)
                             dx_swipe = swipe_hist[-1][1] - swipe_hist[0][1]
-                            if abs(dx_swipe) > 0.28:
+                            dy_swipe = swipe_hist[-1][2] - swipe_hist[0][2]
+                            if open_ratio >= 0.6 and abs(dx_swipe) > 0.18 and abs(dx_swipe) > 1.8 * abs(dy_swipe):
                                 last_alt_tab_at = now
                                 swipe_hist.clear()
                                 win_alt_tab(reverse=(dx_swipe < 0))
