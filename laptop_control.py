@@ -307,6 +307,7 @@ class HandController:
         namaste_last_ok = 0.0
         namaste_toggled = False
         victory_since = None
+        victory_last_ok = 0.0
         victory_fired = False
         last_play_at = 0.0
         left_3_y = None
@@ -539,16 +540,17 @@ class HandController:
                         pinky_down = False
 
                     # Victory Sign (V): Tap (<0.7s) = Play/Pause, Hold (>=1.0s) = Screenshot (Win+Shift+S)
-                    if is_victory(right_lm) and not idx_down and not mid_down and not ring_down:
+                    if is_victory(right_lm) and not idx_down and not mid_down and not ring_down and not pinky_down:
+                        victory_last_ok = now
                         if victory_since is None:
                             victory_since = now
                             victory_fired = False
                         elif not victory_fired and now - victory_since >= 1.0:
                             victory_fired = True
                             win_combo(VK_LWIN, VK_SHIFT, VK_S)
-                    else:
-                        if victory_since is not None and not victory_fired:
-                            dur = now - victory_since
+                    elif victory_since is not None and now - victory_last_ok > 0.15:
+                        if not victory_fired:
+                            dur = victory_last_ok - victory_since
                             if 0.08 <= dur <= 0.70 and now - last_play_at > 0.9:
                                 last_play_at = now
                                 win_play_pause()
