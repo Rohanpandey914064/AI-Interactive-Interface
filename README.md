@@ -60,29 +60,3 @@ Runs silently in the background with a System Tray icon (no terminal or browser 
 | **Both** | Pinch In / Out | Zoom In / Out (`Ctrl+Scroll`) |
 
 ---
-
-## Part 2: Browser Studio (AI Diagrams & Air Music)
-
-### Step-by-Step Setup & Use
-
-1. **Install Node.js 18+** from [nodejs.org](https://nodejs.org/) (no `npm install` needed).
-2. *(Optional, for AI diagrams)* Create a `.env` file in the project folder and add:
-   ```env
-   GEMINI_API_KEY=your_api_key_here
-   ```
-3. **Start the local server:**
-   ```powershell
-   node server.mjs
-   ```
-4. **Open in Chrome/Edge:** Go to `http://localhost:4817` and click **Allow** for Camera (and Microphone for claps/voice).
-
-### Main Keyboard Shortcuts
-
-| Key | Action |
-|---|---|
-| `Space` (hold) / `T` | Speak or type a topic to draw an AI diagram |
-| `D` / `W` | Demo diagram / Built-in "How this works" diagram |
-| `K` (or Clap) | Toggle Air Music mode |
-| `E` | Toggle Browser Laptop Control mode |
-| `S` / `Shift+S` | Share a window / Arm window for two-hand L-frame |
-| `C` / `M` | Clear screen / Mute sound |
