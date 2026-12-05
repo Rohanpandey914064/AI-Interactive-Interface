@@ -38,6 +38,8 @@ Look for the circle icon in the Windows System Tray (bottom-right near the clock
 
 ### Laptop Control Hand Gestures
 
+> Visual PDF guide with realistic hand illustrations: open [`GESTURES_GUIDE.pdf`](GESTURES_GUIDE.pdf)
+
 ![AI Laptop Control Hand Gestures Guide](GESTURES_GUIDE.png)
 
 - **Right hand, closed fist**: Move the Windows mouse cursor smoothly (Enhance Pointer Precision).
