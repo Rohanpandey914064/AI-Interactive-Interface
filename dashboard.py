@@ -82,7 +82,7 @@ HTML_PAGE = """<!doctype html>
   }
   .gcard:hover { border-color:#cbd5e1; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05); }
   .gleft { display:flex; align-items:center; gap:12px; min-width:0; }
-  .gthumb { width:54px; height:54px; border-radius:12px; object-fit:cover; background:var(--blue-soft); border:1px solid #e2e8f0; flex-shrink:0; }
+  .gthumb { width:54px; height:54px; border-radius:12px; object-fit:cover; background:#ffffff; border:1px solid #e2e8f0; flex-shrink:0; }
   .ginfo { min-width:0; }
   .ginfo h3 { margin:0 0 2px; font-size:14px; font-weight:650; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .ginfo p { margin:0; font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -283,7 +283,7 @@ function render() {
     card.className = 'gcard';
     card.innerHTML = `
       <div class="gleft">
-        <img class="gthumb" src="/gestures/${g.img}" alt="${g.name}">
+        <img class="gthumb" src="/gestures/${g.img}?v=2" alt="${g.name}">
         <div class="ginfo">
           <span class="tag">${g.hand}</span>
           <h3>${g.name}</h3>
@@ -457,7 +457,7 @@ def start_dashboard_server(ctrl, on_state_change=None):
                     data = img_path.read_bytes()
                     self.send_response(200)
                     self.send_header("Content-Type", "image/jpeg")
-                    self.send_header("Cache-Control", "max-age=86400")
+                    self.send_header("Cache-Control", "no-store")
                     self.send_header("Content-Length", str(len(data)))
                     self.end_headers()
                     self.wfile.write(data)
