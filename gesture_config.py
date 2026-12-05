@@ -21,21 +21,21 @@ MOUSEEVENTF_RIGHTDOWN = 0x0008
 MOUSEEVENTF_RIGHTUP = 0x0010
 
 BUILTIN_GESTURES = [
-    {"id": "cursor_move", "hand": "Right", "name": "Closed Fist (Mutthi)", "desc": "Move mouse cursor smoothly (Enhance Pointer Precision)"},
-    {"id": "left_click", "hand": "Right", "name": "Double Thumb + Index Pinch", "desc": "Left Click (2 quick pinches within 0.9s)"},
-    {"id": "hold_drag", "hand": "Right", "name": "Hold Thumb + Index (> 0.35s)", "desc": "Hold & Drag windows, files, or text"},
-    {"id": "right_click", "hand": "Right", "name": "Double Thumb + Middle Pinch", "desc": "Right Click (context menu)"},
-    {"id": "double_click", "hand": "Right", "name": "Thumb + Ring Pinch", "desc": "Double Click (open folders/files fast)"},
-    {"id": "volume", "hand": "Right", "name": "Thumb + Pinky Pinch", "desc": "Up/Down = Volume, Quick Pinch = Mute"},
-    {"id": "alt_tab", "hand": "Right", "name": "Open-Hand Sideways Swipe", "desc": "Switch Windows (Alt + Tab)"},
-    {"id": "three_swipe", "hand": "Right", "name": "3-Finger Swipe Up / Down", "desc": "Task View (Win+Tab) / Show Desktop (Win+D)"},
-    {"id": "play_pause", "hand": "Right", "name": "Victory (V) Tap", "desc": "Play / Pause media (YouTube, VLC, Spotify)"},
-    {"id": "screenshot", "hand": "Left", "name": "Victory (V) Hold (1s)", "desc": "Take Screenshot (Win + Shift + S)"},
-    {"id": "namaste_lock", "hand": "Both", "name": "Namaste Hold (2s)", "desc": "Sleep / Wake Gesture Lock"},
-    {"id": "scroll_up", "hand": "Left", "name": "Hold Thumb + Index Pinch", "desc": "Smooth Scroll UP"},
-    {"id": "scroll_down", "hand": "Left", "name": "Hold Thumb + Middle Pinch", "desc": "Smooth Scroll DOWN"},
-    {"id": "brightness", "hand": "Left", "name": "3-Finger Move Up / Down", "desc": "Screen Brightness Up / Down"},
-    {"id": "zoom", "hand": "Both", "name": "Two-Hand Pinch In / Out", "desc": "Zoom In / Out (Ctrl + Scroll)"},
+    {"id": "cursor_move", "hand": "Right", "img": "fist.jpg", "name": "Closed Fist (Mutthi)", "desc": "Move mouse cursor smoothly (Enhance Pointer Precision)"},
+    {"id": "left_click", "hand": "Right", "img": "r_idx_pinch.jpg", "name": "Double Thumb + Index Pinch", "desc": "Left Click (2 quick pinches within 0.9s)"},
+    {"id": "hold_drag", "hand": "Right", "img": "r_idx_pinch.jpg", "name": "Hold Thumb + Index (> 0.35s)", "desc": "Hold & Drag windows, files, or text"},
+    {"id": "right_click", "hand": "Right", "img": "r_mid_pinch.jpg", "name": "Double Thumb + Middle Pinch", "desc": "Right Click (context menu)"},
+    {"id": "double_click", "hand": "Right", "img": "r_ring_pinch.jpg", "name": "Thumb + Ring Pinch", "desc": "Double Click (open folders/files fast)"},
+    {"id": "volume", "hand": "Right", "img": "r_pinky_pinch.jpg", "name": "Thumb + Pinky Pinch", "desc": "Up/Down = Volume, Quick Pinch = Mute"},
+    {"id": "alt_tab", "hand": "Right", "img": "swipe_h.jpg", "name": "Open-Hand Sideways Swipe", "desc": "Switch Windows (Alt + Tab)"},
+    {"id": "three_swipe", "hand": "Right", "img": "three.jpg", "name": "3-Finger Swipe Up / Down", "desc": "Task View (Win+Tab) / Show Desktop (Win+D)"},
+    {"id": "play_pause", "hand": "Right", "img": "victory.jpg", "name": "Victory (V) Tap", "desc": "Play / Pause media (YouTube, VLC, Spotify)"},
+    {"id": "screenshot", "hand": "Left", "img": "l_victory.jpg", "name": "Victory (V) Hold (1s)", "desc": "Take Screenshot (Win + Shift + S)"},
+    {"id": "namaste_lock", "hand": "Both", "img": "namaste.jpg", "name": "Namaste Hold (2s)", "desc": "Sleep / Wake Gesture Lock"},
+    {"id": "scroll_up", "hand": "Left", "img": "l_idx_pinch.jpg", "name": "Hold Thumb + Index Pinch", "desc": "Smooth Scroll UP"},
+    {"id": "scroll_down", "hand": "Left", "img": "l_mid_pinch.jpg", "name": "Hold Thumb + Middle Pinch", "desc": "Smooth Scroll DOWN"},
+    {"id": "brightness", "hand": "Left", "img": "three.jpg", "name": "3-Finger Move Up / Down", "desc": "Screen Brightness Up / Down"},
+    {"id": "zoom", "hand": "Both", "img": "zoom.jpg", "name": "Two-Hand Pinch In / Out", "desc": "Zoom In / Out (Ctrl + Scroll)"},
 ]
 
 VK_MAP = {

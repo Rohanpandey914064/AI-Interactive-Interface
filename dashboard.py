@@ -6,11 +6,14 @@ the running HandController, bind no-code actions, and start/pause tracking.
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+from pathlib import Path
 import threading
 import time
 import webbrowser
 
 from gesture_config import BUILTIN_GESTURES, load_config, save_config
+
+GESTURE_IMG_DIR = Path(__file__).resolve().parent / "public" / "gestures"
 
 DASHBOARD_PORT = 4818
 DASHBOARD_URL = f"http://127.0.0.1:{DASHBOARD_PORT}"
@@ -42,8 +45,11 @@ HTML_PAGE = """<!doctype html>
   .section { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:20px; margin-bottom:22px; }
   .sec-head { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:16px; flex-wrap:wrap; }
   .sec-head h2 { margin:0; font-size:18px; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:12px; }
-  .gcard { background:#0f172a; border:1px solid var(--border); border-radius:12px; padding:14px; display:flex; justify-content:space-between; align-items:center; gap:12px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:12px; }
+  .gcard { background:#0f172a; border:1px solid var(--border); border-radius:12px; padding:12px; display:flex; justify-content:space-between; align-items:center; gap:12px; }
+  .gleft { display:flex; align-items:center; gap:12px; min-width:0; }
+  .gthumb { width:68px; height:68px; border-radius:10px; object-fit:cover; background:#1e293b; border:1px solid var(--border); flex-shrink:0; }
+  .ginfo { min-width:0; }
   .ginfo h3 { margin:0 0 4px; font-size:15px; }
   .ginfo p { margin:0; font-size:12px; color:var(--muted); }
   .tag { display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:6px; margin-bottom:6px; background:#1e293b; color:var(--blue); }
@@ -224,10 +230,13 @@ function render() {
     const card = document.createElement('div');
     card.className = 'gcard';
     card.innerHTML = `
-      <div class="ginfo">
-        <span class="tag">${g.hand}</span>
-        <h3>${g.name}</h3>
-        <p>${g.desc}</p>
+      <div class="gleft">
+        <img class="gthumb" src="/gestures/${g.img}" alt="${g.name}">
+        <div class="ginfo">
+          <span class="tag">${g.hand}</span>
+          <h3>${g.name}</h3>
+          <p>${g.desc}</p>
+        </div>
       </div>
       <label class="switch">
         <input type="checkbox" ${on ? 'checked' : ''} onchange="toggleBuiltin('${g.id}', this.checked)">
@@ -389,6 +398,20 @@ def start_dashboard_server(ctrl, on_state_change=None):
                     "running": ctrl.enabled,
                     "locked": ctrl.locked,
                 })
+            elif self.path.startswith("/gestures/"):
+                fname = Path(self.path.split("?", 1)[0]).name
+                img_path = GESTURE_IMG_DIR / fname
+                if img_path.is_file():
+                    data = img_path.read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/jpeg")
+                    self.send_header("Cache-Control", "max-age=86400")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                else:
+                    self.send_response(404)
+                    self.end_headers()
             elif self.path.startswith("/api/live-pose"):
                 hand = "left" if "hand=left" in self.path else "right"
                 sig = ctrl.get_live_signature(hand)
