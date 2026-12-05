@@ -727,7 +727,7 @@ def toggle_startup():
     else:
         STARTUP_VBS.parent.mkdir(parents=True, exist_ok=True)
         txt = LAUNCHER_VBS.read_text(encoding="utf-8").replace('laptop_control.py"""', 'laptop_control.py"" --tray"')
-        STARTUP_VBS.write_text(txt, encoding="utf-8")
+        STARTUP_VBS.write_text(txt, encoding="ascii")
 
 
 def main():
