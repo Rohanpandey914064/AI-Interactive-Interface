@@ -99,6 +99,7 @@ DEADZONE = 0.0003        # tiny camera noise floor
 ALPHA_MIN = 0.24         # heavy jitter smoothing when moving slowly
 ALPHA_MAX = 0.72         # responsive low-lag smoothing on fast flicks
 DOUBLE_PINCH_S = 0.90
+HOLD_DRAG_S = 0.35       # hold thumb+index pinch this long to grab/drag (LEFTDOWN until release)
 CLICK_PINCH_ON = 0.34
 CLICK_PINCH_OFF = 0.39
 CLICK_FREEZE_S = 0.16
@@ -182,6 +183,8 @@ class HandController:
         smooth_dx = smooth_dy = 0.0
         last_px = last_py = -1
         idx_down = mid_down = False
+        idx_down_at = 0.0
+        idx_dragging = False
         idx_first_at = mid_first_at = 0.0
         freeze_until = 0.0
         left_idx_down = left_mid_down = False
@@ -198,6 +201,9 @@ class HandController:
                     if cap is not None:
                         cap.release()
                         cap = None
+                    if idx_dragging:
+                        user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+                        idx_dragging = False
                     was_fist = False
                     idx_down = mid_down = left_idx_down = left_mid_down = False
                     swipe_hist.clear()
@@ -254,7 +260,7 @@ class HandController:
                         fast_move = spd > FAST_MOVE_VETO
                     prev_palm_x, prev_palm_y, prev_palm_t = palm_x, palm_y, now
 
-                    if fist and now >= freeze_until:
+                    if (fist or idx_dragging) and now >= freeze_until:
                         if not was_fist:
                             was_fist = True
                             prev_kx, prev_ky, prev_kt = palm_x, palm_y, now
@@ -288,16 +294,27 @@ class HandController:
                     if not fist and not fast_move and not mid_down:
                         if not idx_down and i_gap < CLICK_PINCH_ON:
                             idx_down = True
+                            idx_down_at = now
                             freeze_until = now + CLICK_FREEZE_S
-                            if now - idx_first_at <= DOUBLE_PINCH_S:
+                        elif idx_down and not idx_dragging and i_gap <= CLICK_PINCH_OFF and now - idx_down_at >= HOLD_DRAG_S:
+                            idx_dragging = True
+                            idx_first_at = 0.0
+                            user32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
+                        elif idx_down and i_gap > CLICK_PINCH_OFF:
+                            idx_down = False
+                            if idx_dragging:
+                                idx_dragging = False
+                                user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+                            elif now - idx_first_at <= DOUBLE_PINCH_S:
                                 idx_first_at = 0.0
                                 win_left_click()
                             else:
                                 idx_first_at = now
-                        elif idx_down and i_gap > CLICK_PINCH_OFF:
-                            idx_down = False
                             freeze_until = now + CLICK_FREEZE_S
                     elif fist:
+                        if idx_dragging:
+                            idx_dragging = False
+                            user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
                         idx_down = False
 
                     if not fist and not fast_move and not idx_down:
@@ -332,6 +349,9 @@ class HandController:
                         swipe_hist.clear()
                 else:
                     was_fist = False
+                    if idx_dragging:
+                        idx_dragging = False
+                        user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
                     idx_down = mid_down = False
                     prev_palm_x = None
                     swipe_hist.clear()

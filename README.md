@@ -41,6 +41,7 @@ Look for the circle icon in the Windows System Tray (bottom-right near the clock
 - **Right hand, closed fist**: Move the Windows mouse cursor smoothly (touchpad-style with pointer acceleration).
 - **Right hand, open hand**: Pause cursor movement right where it is.
 - **Right hand (open), double thumb + index pinch**: Left click.
+- **Right hand (open), hold thumb + index pinch (`> 0.35s`) and move**: Hold & drag (grab windows, files, text selection, sliders; release pinch to drop).
 - **Right hand (open), double thumb + middle pinch**: Right click.
 - **Left hand, hold thumb + index pinch**: Smooth scroll UP.
 - **Left hand, hold thumb + middle pinch**: Smooth scroll DOWN.
