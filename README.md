@@ -31,7 +31,7 @@ Runs silently in the background with a System Tray icon (no terminal or browser 
 1. **Launch:** Double-click **`AI Laptop Control`** on your Desktop (or `Start Laptop Control.bat` / `Launch Laptop Control.vbs` in this folder).
 2. **Control from System Tray (bottom-right near Clock / Wi-Fi):**
    - **Green icon:** Active (hand tracking ON).
-   - **Amber icon:** Sleep-Locked (gestures paused; hold 5-finger claw for 2s to wake).
+   - **Amber icon:** Sleep-Locked (gestures paused; hold Namaste 🙏 for 2s to wake).
    - **Gray icon:** OFF (camera released, webcam LED turns off).
    - **Right-click the icon** to **Turn ON / OFF**, toggle **Start with Windows**, or **Quit**.
 3. **Use Hand Gestures** (see **[`GESTURES_GUIDE.pdf`](GESTURES_GUIDE.pdf)** for illustrations):
@@ -48,7 +48,7 @@ Runs silently in the background with a System Tray icon (no terminal or browser 
 | **Right** | 3-Finger Swipe Up / Down | Task View (`Win+Tab`) / Show Desktop (`Win+D`) |
 | **Right** | Victory (`✌️`) Tap (`< 0.7s`) | Play / Pause media (YouTube, Spotify, VLC) |
 | **Right** | Victory (`✌️`) Hold (`1.0s`) | Take Screenshot (`Win+Shift+S`) |
-| **Right** | 5-Finger Claw Hold (`2.0s`) | Sleep / Wake Gesture Lock |
+| **Both** | Namaste 🙏 Hold (`2.0s`) | Sleep / Wake Gesture Lock |
 | **Left** | Hold Thumb + Index Pinch | Smooth Scroll UP |
 | **Left** | Hold Thumb + Middle Pinch | Smooth Scroll DOWN |
 | **Left** | 3-Finger Move Up / Down | Screen Brightness Up / Down |

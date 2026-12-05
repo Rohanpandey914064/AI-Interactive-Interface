@@ -231,16 +231,17 @@ def is_victory(lm) -> bool:
     )
 
 
-def is_claw(lm) -> bool:
-    """5-finger half-curled claw pose for 2s Sleep/Wake lock."""
-    w = lm[0]
-    curled = 0
-    for tip, pip in ((8, 6), (12, 10), (16, 14), (20, 18)):
-        r = dist2d(w, lm[tip]) / max(1e-4, dist2d(w, lm[pip]))
-        if 0.85 <= r <= 1.16:
-            curled += 1
-    thumb_out = dist2d(lm[4], lm[9]) / hand_size(lm) > 0.35
-    return curled >= 4 and thumb_out
+def is_namaste(right_lm, left_lm) -> bool:
+    """Both hands pressed together (Namaste pose) for 2s Sleep/Wake lock."""
+    if right_lm is None or left_lm is None:
+        return False
+    if not (is_open_hand(right_lm) and is_open_hand(left_lm)):
+        return False
+    hs = max(1e-4, (hand_size(right_lm) + hand_size(left_lm)) * 0.5)
+    palm_close = dist2d(right_lm[9], left_lm[9]) < hs * 1.15
+    idx_close = dist2d(right_lm[8], left_lm[8]) < hs * 1.15
+    mid_close = dist2d(right_lm[12], left_lm[12]) < hs * 1.15
+    return palm_close and idx_close and mid_close
 
 
 class HandController:
@@ -290,8 +291,9 @@ class HandController:
         vswipe_hist = []
         zoom_prev_dist = None
         last_zoom_at = 0.0
-        claw_since = None
-        claw_toggled = False
+        namaste_since = None
+        namaste_last_ok = 0.0
+        namaste_toggled = False
         victory_since = None
         victory_fired = False
         last_play_at = 0.0
@@ -352,22 +354,23 @@ class HandController:
                         elif right_lm is None:
                             right_lm = lm
 
-                # --- 5-FINGER CLAW HOLD (2.0s) -> Sleep / Wake Gesture Lock ---
-                if right_lm is not None and is_claw(right_lm):
-                    if claw_since is None:
-                        claw_since = now
-                        claw_toggled = False
-                    elif not claw_toggled and now - claw_since >= 2.0:
-                        claw_toggled = True
+                # --- NAMASTE HOLD (2.0s) -> Sleep / Wake Gesture Lock ---
+                if is_namaste(right_lm, left_lm):
+                    namaste_last_ok = now
+                    if namaste_since is None:
+                        namaste_since = now
+                        namaste_toggled = False
+                    elif not namaste_toggled and now - namaste_since >= 2.0:
+                        namaste_toggled = True
                         self.locked = not self.locked
                         if idx_dragging:
                             idx_dragging = False
                             user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
                         if self.on_lock_change:
                             self.on_lock_change()
-                else:
-                    claw_since = None
-                    claw_toggled = False
+                elif namaste_since is not None and now - namaste_last_ok > 0.18:
+                    namaste_since = None
+                    namaste_toggled = False
 
                 if self.locked:
                     was_fist = False
