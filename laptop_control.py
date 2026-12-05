@@ -308,7 +308,9 @@ class HandController:
         namaste_toggled = False
         victory_since = None
         victory_last_ok = 0.0
-        victory_fired = False
+        left_victory_since = None
+        left_victory_last_ok = 0.0
+        left_victory_fired = False
         last_play_at = 0.0
         left_3_y = None
         last_bright_at = 0.0
@@ -392,6 +394,7 @@ class HandController:
                     vswipe_hist.clear()
                     zoom_prev_dist = None
                     victory_since = None
+                    left_victory_since = None
                     left_3_y = None
                     continue
 
@@ -539,23 +542,17 @@ class HandController:
                     elif fist:
                         pinky_down = False
 
-                    # Victory Sign (V): Tap (<0.7s) = Play/Pause, Hold (>=1.0s) = Screenshot (Win+Shift+S)
+                    # Right Victory Sign (V): Tap = Play/Pause media
                     if is_victory(right_lm) and not idx_down and not mid_down and not ring_down and not pinky_down:
                         victory_last_ok = now
                         if victory_since is None:
                             victory_since = now
-                            victory_fired = False
-                        elif not victory_fired and now - victory_since >= 1.0:
-                            victory_fired = True
-                            win_combo(VK_LWIN, VK_SHIFT, VK_S)
                     elif victory_since is not None and now - victory_last_ok > 0.15:
-                        if not victory_fired:
-                            dur = victory_last_ok - victory_since
-                            if 0.08 <= dur <= 0.70 and now - last_play_at > 0.9:
-                                last_play_at = now
-                                win_play_pause()
+                        dur = victory_last_ok - victory_since
+                        if 0.08 <= dur <= 0.70 and now - last_play_at > 0.9:
+                            last_play_at = now
+                            win_play_pause()
                         victory_since = None
-                        victory_fired = False
 
                     # 3-Finger Vertical Swipe: Up = Win+Tab (Task View), Down = Win+D (Desktop)
                     if now - last_vswipe_at > 1.0:
@@ -619,6 +616,19 @@ class HandController:
                         last_scroll_at = now
                         win_scroll(SCROLL_STEP if left_idx_down else -SCROLL_STEP)
 
+                    # Left hand Victory (V) Hold (1.0s) -> Screenshot (Win+Shift+S)
+                    if not left_idx_down and not left_mid_down and is_victory(left_lm):
+                        left_victory_last_ok = now
+                        if left_victory_since is None:
+                            left_victory_since = now
+                            left_victory_fired = False
+                        elif not left_victory_fired and now - left_victory_since >= 1.0:
+                            left_victory_fired = True
+                            win_combo(VK_LWIN, VK_SHIFT, VK_S)
+                    elif left_victory_since is not None and now - left_victory_last_ok > 0.15:
+                        left_victory_since = None
+                        left_victory_fired = False
+
                     # Left hand 3-finger Up/Down -> Screen Brightness
                     if not left_idx_down and not left_mid_down and is_three_fingers(left_lm):
                         ly = left_lm[9].y
@@ -633,6 +643,9 @@ class HandController:
                 else:
                     left_idx_down = left_mid_down = False
                     left_3_y = None
+                    if left_victory_since is not None and now - left_victory_last_ok > 0.15:
+                        left_victory_since = None
+                        left_victory_fired = False
         finally:
             if cap is not None:
                 cap.release()

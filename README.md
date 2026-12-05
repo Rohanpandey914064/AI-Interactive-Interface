@@ -48,7 +48,7 @@ Runs silently in the background with a System Tray icon (no terminal or browser 
 | **Right** | Open-Hand Sideways Swipe | Switch Windows (`Alt+Tab`) |
 | **Right** | 3-Finger Swipe Up / Down | Task View (`Win+Tab`) / Show Desktop (`Win+D`) |
 | **Right** | Victory (`✌️`) Tap (`< 0.7s`) | Play / Pause media (YouTube, Spotify, VLC) |
-| **Right** | Victory (`✌️`) Hold (`1.0s`) | Take Screenshot (`Win+Shift+S`) |
+| **Left** | Victory (`✌️`) Hold (`1.0s`) | Take Screenshot (`Win+Shift+S`) |
 | **Both** | Namaste 🙏 Hold (`2.0s`) | Sleep / Wake Gesture Lock |
 | **Left** | Hold Thumb + Index Pinch | Smooth Scroll UP |
 | **Left** | Hold Thumb + Middle Pinch | Smooth Scroll DOWN |
