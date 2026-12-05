@@ -1,10 +1,10 @@
-# AI Interactive Interface
+# Magic Hand (AI Interactive Interface)
 
 Control your Windows laptop hands-free from the System Tray, or use the Browser Studio for AI-generated diagrams and air music.
 
 ---
 
-## Part 1: Windows Laptop Control (Background Tray App)
+## Part 1: Magic Hand — Windows Laptop Control (Background Tray App)
 
 Runs silently in the background with a System Tray icon (no terminal or browser window needed).
 
@@ -24,11 +24,11 @@ Runs silently in the background with a System Tray icon (no terminal or browser 
    ```powershell
    powershell -ExecutionPolicy Bypass -File ".\Install App Shortcut.ps1"
    ```
-   This creates **`AI Laptop Control`** on your Desktop and Start Menu, and enables **Start with Windows**.
+   This creates **`Magic Hand`** on your Desktop and Start Menu, and enables **Start with Windows**.
 
 ### How to Use
 
-1. **Launch:** Double-click **`AI Laptop Control`** on your Desktop (or `Start Laptop Control.bat`).
+1. **Launch:** Double-click **`Magic Hand`** on your Desktop (or `Start Laptop Control.bat`).
    - This opens the **Gesture Dashboard** (`http://127.0.0.1:4818`) where you can:
      - **Toggle any built-in gesture ON / OFF** (only enabled gestures will run).
      - **Create Custom Hand Gestures (No Code):** Hold any unique hand pose in front of the camera, click **Capture Live Pose**, pick an action (Keyboard Shortcut, Media/Volume key, Mouse Click, or Open Website/App), and click **Save**.

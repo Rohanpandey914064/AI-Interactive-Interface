@@ -23,7 +23,7 @@ HTML_PAGE = """<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI Laptop Control — Gesture Dashboard</title>
+<title>Magic Hand — Gesture Dashboard</title>
 <style>
   :root {
     --bg: #f3f6fc;
@@ -108,7 +108,7 @@ HTML_PAGE = """<!doctype html>
   <header class="hero">
     <div>
       <div>
-        <h1>AI Laptop Control</h1>
+        <h1>Magic Hand</h1>
         <div class="sub">Control your laptop with simple hand gestures. No keyboard. No mouse.</div>
       </div>
       <div class="bar">

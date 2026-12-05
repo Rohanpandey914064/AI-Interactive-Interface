@@ -42,7 +42,7 @@ from gesture_config import (
 )
 from dashboard import open_dashboard, start_dashboard_server
 MODEL_PATH = ROOT / "vendor" / "hand_landmarker.task"
-STARTUP_VBS = Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / "AI-Laptop-Control.vbs"
+STARTUP_VBS = Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / "Magic-Hand.vbs"
 LAUNCHER_VBS = ROOT / "Launch Laptop Control.vbs"
 
 # --- Windows user32 input helpers ---
@@ -733,7 +733,7 @@ def toggle_startup():
 def main():
     tray_only = "--tray" in sys.argv
     # Prevent duplicate tray instances; clicking the app icon again opens the Dashboard
-    mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "Global\\AILaptopControlTrayMutex")
+    mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "Global\\MagicHandTrayMutex")
     if ctypes.windll.kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
         if not tray_only:
             open_dashboard()
@@ -745,7 +745,7 @@ def main():
     def refresh(icon):
         icon.icon = make_tray_icon(ctrl.enabled, ctrl.locked)
         state_lbl = "OFF" if not ctrl.enabled else ("LOCKED" if ctrl.locked else "ON")
-        icon.title = f"AI Laptop Control ({state_lbl})"
+        icon.title = f"Magic Hand ({state_lbl})"
         icon.update_menu()
 
     def on_dashboard(_icon, _item):
@@ -779,9 +779,9 @@ def main():
     )
 
     tray = pystray.Icon(
-        "ai-laptop-control",
+        "magic-hand",
         make_tray_icon(True),
-        "AI Laptop Control (ON)",
+        "Magic Hand (ON)",
         menu,
     )
 
