@@ -4,46 +4,51 @@ Control your Windows laptop hands-free from the System Tray, or use the Browser 
 
 ---
 
-## 1. Windows Laptop Control (Background Tray App)
+## Part 1: Windows Laptop Control (Background Tray App)
 
 Runs silently in the background with a System Tray icon (no terminal or browser window needed).
 
-### Setup
+### Step-by-Step Setup
 
-1. Install Python 3.10+ (tested on 3.12) and run once:
+1. **Download / Clone the project:**
+   ```powershell
+   git clone https://github.com/Rohanpandey914064/AI-Interactive-Interface.git
+   cd AI-Interactive-Interface
+   ```
+2. **Install Python 3.10+** (tested on Python 3.12) from [python.org](https://www.python.org/downloads/) (check **"Add Python to PATH"** during install).
+3. **Install required Python packages (one-time):**
    ```powershell
    pip install mediapipe opencv-python pystray pillow
    ```
-2. Create the Desktop/Start Menu app icon and enable auto-start:
+4. **Create Desktop & Start Menu App Icon (one-time):**
    ```powershell
    powershell -ExecutionPolicy Bypass -File ".\Install App Shortcut.ps1"
    ```
-3. Double-click **`AI Laptop Control`** on your Desktop (or `Start Laptop Control.bat`).
+   This creates **`AI Laptop Control`** on your Desktop and Start Menu, and enables **Start with Windows**.
 
-### System Tray Icon
+### How to Use
 
-- **Green:** Active (hand tracking ON)
-- **Amber:** Locked (paused via 5-finger claw hold)
-- **Gray:** OFF (webcam released, camera LED off)
-- **Menu:** **Turn ON / OFF**, **Start with Windows**, **Quit**
+1. **Launch:** Double-click **`AI Laptop Control`** on your Desktop (or `Start Laptop Control.bat` / `Launch Laptop Control.vbs` in this folder).
+2. **Control from System Tray (bottom-right near Clock / Wi-Fi):**
+   - **Green icon:** Active (hand tracking ON).
+   - **Amber icon:** Sleep-Locked (gestures paused; hold 5-finger claw for 2s to wake).
+   - **Gray icon:** OFF (camera released, webcam LED turns off).
+   - **Right-click the icon** to **Turn ON / OFF**, toggle **Start with Windows**, or **Quit**.
+3. **Use Hand Gestures** (see **[`GESTURES_GUIDE.pdf`](GESTURES_GUIDE.pdf)** for illustrations):
 
-### Hand Gestures
-
-> Visual PDF guide with illustrations: **[`GESTURES_GUIDE.pdf`](GESTURES_GUIDE.pdf)**
-
-| Hand | Gesture | Action |
+| Hand | Gesture | What It Does |
 |---|---|---|
-| **Right** | Closed Fist | Move cursor (Enhance Pointer Precision) |
-| **Right** | Open Hand | Pause cursor |
-| **Right** | Double Thumb + Index Pinch | Left Click |
-| **Right** | Hold Thumb + Index (`> 0.35s`) | Hold & Drag |
+| **Right** | Closed Fist (Mutthi) | Move mouse cursor (Enhance Pointer Precision) |
+| **Right** | Open Hand | Pause cursor right where it is |
+| **Right** | Double Thumb + Index Pinch | Left Click (2 quick pinches within 0.9s) |
+| **Right** | Hold Thumb + Index (`> 0.35s`) | Hold & Drag windows, files, or text |
 | **Right** | Double Thumb + Middle Pinch | Right Click |
-| **Right** | Thumb + Ring Pinch | Double Click |
+| **Right** | Thumb + Ring Pinch | Double Click (open folders/files) |
 | **Right** | Open-Hand Sideways Swipe | Switch Windows (`Alt+Tab`) |
-| **Right** | 3-Finger Swipe Up / Down | Task View (`Win+Tab`) / Desktop (`Win+D`) |
-| **Right** | Victory (`✌️`) Tap | Play / Pause media |
-| **Right** | Victory (`✌️`) Hold (`1s`) | Screenshot (`Win+Shift+S`) |
-| **Right** | 5-Finger Claw Hold (`2s`) | Sleep / Wake Gesture Lock |
+| **Right** | 3-Finger Swipe Up / Down | Task View (`Win+Tab`) / Show Desktop (`Win+D`) |
+| **Right** | Victory (`✌️`) Tap (`< 0.7s`) | Play / Pause media (YouTube, Spotify, VLC) |
+| **Right** | Victory (`✌️`) Hold (`1.0s`) | Take Screenshot (`Win+Shift+S`) |
+| **Right** | 5-Finger Claw Hold (`2.0s`) | Sleep / Wake Gesture Lock |
 | **Left** | Hold Thumb + Index Pinch | Smooth Scroll UP |
 | **Left** | Hold Thumb + Middle Pinch | Smooth Scroll DOWN |
 | **Left** | 3-Finger Move Up / Down | Screen Brightness Up / Down |
@@ -51,15 +56,22 @@ Runs silently in the background with a System Tray icon (no terminal or browser 
 
 ---
 
-## 2. Browser Studio (AI Diagrams & Air Music)
+## Part 2: Browser Studio (AI Diagrams & Air Music)
 
-### Start
+### Step-by-Step Setup & Use
 
-1. Run `node server.mjs` (Node.js 18+, no `npm install` needed).
-2. Open `http://localhost:4817` in Chrome/Edge and allow Camera (+ Mic for claps/voice).
-3. *(Optional)* Set `GEMINI_API_KEY=your_key` in `.env` to ask custom AI diagram questions.
+1. **Install Node.js 18+** from [nodejs.org](https://nodejs.org/) (no `npm install` needed).
+2. *(Optional, for AI diagrams)* Create a `.env` file in the project folder and add:
+   ```env
+   GEMINI_API_KEY=your_api_key_here
+   ```
+3. **Start the local server:**
+   ```powershell
+   node server.mjs
+   ```
+4. **Open in Chrome/Edge:** Go to `http://localhost:4817` and click **Allow** for Camera (and Microphone for claps/voice).
 
-### Main Keys
+### Main Keyboard Shortcuts
 
 | Key | Action |
 |---|---|
