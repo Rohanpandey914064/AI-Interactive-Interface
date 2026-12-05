@@ -44,6 +44,7 @@ Runs silently in the background with a System Tray icon (no terminal or browser 
 | **Right** | Hold Thumb + Index (`> 0.35s`) | Hold & Drag windows, files, or text |
 | **Right** | Double Thumb + Middle Pinch | Right Click |
 | **Right** | Thumb + Ring Pinch | Double Click (open folders/files) |
+| **Right** | Thumb + Pinky Pinch + Up/Down (or Quick Pinch) | Volume Up / Down (Quick Pinch = Mute) |
 | **Right** | Open-Hand Sideways Swipe | Switch Windows (`Alt+Tab`) |
 | **Right** | 3-Finger Swipe Up / Down | Task View (`Win+Tab`) / Show Desktop (`Win+D`) |
 | **Right** | Victory (`✌️`) Tap (`< 0.7s`) | Play / Pause media (YouTube, Spotify, VLC) |

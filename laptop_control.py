@@ -56,6 +56,9 @@ VK_TAB = 0x09
 VK_D = 0x44
 VK_S = 0x53
 VK_MEDIA_PLAY_PAUSE = 0xB3
+VK_VOLUME_MUTE = 0xAD
+VK_VOLUME_DOWN = 0xAE
+VK_VOLUME_UP = 0xAF
 
 
 def win_move(nx: float, ny: float):
@@ -105,6 +108,11 @@ def win_combo(*vks):
 def win_play_pause():
     user32.keybd_event(VK_MEDIA_PLAY_PAUSE, 0, 0, 0)
     user32.keybd_event(VK_MEDIA_PLAY_PAUSE, 0, KEYEVENTF_KEYUP, 0)
+
+
+def win_key_tap(vk: int):
+    user32.keybd_event(vk, 0, 0, 0)
+    user32.keybd_event(vk, 0, KEYEVENTF_KEYUP, 0)
 
 
 _brightness_lock = threading.Lock()
@@ -278,8 +286,12 @@ class HandController:
         prev_kt = 0.0
         smooth_dx = smooth_dy = 0.0
         last_px = last_py = -1
-        idx_down = mid_down = ring_down = False
+        idx_down = mid_down = ring_down = pinky_down = False
         idx_down_at = 0.0
+        pinky_down_at = 0.0
+        pinky_start_y = 0.0
+        pinky_moved = False
+        last_vol_at = 0.0
         idx_dragging = False
         idx_first_at = mid_first_at = 0.0
         freeze_until = 0.0
@@ -503,6 +515,29 @@ class HandController:
                     elif fist:
                         ring_down = False
 
+                    if not fist and not fast_move and not idx_down and not mid_down and not ring_down:
+                        p_gap = finger_gap(right_lm, 20)
+                        if not pinky_down and p_gap < CLICK_PINCH_ON + 0.03:
+                            pinky_down = True
+                            pinky_down_at = now
+                            pinky_start_y = palm_y
+                            pinky_moved = False
+                            freeze_until = now + CLICK_FREEZE_S
+                        elif pinky_down and p_gap <= CLICK_PINCH_OFF + 0.03:
+                            dy_v = palm_y - pinky_start_y
+                            if abs(dy_v) > 0.025 and now - last_vol_at > 0.14:
+                                last_vol_at = now
+                                pinky_moved = True
+                                win_key_tap(VK_VOLUME_UP if dy_v < 0 else VK_VOLUME_DOWN)
+                                pinky_start_y = palm_y
+                        elif pinky_down and p_gap > CLICK_PINCH_OFF + 0.03:
+                            pinky_down = False
+                            if not pinky_moved and now - pinky_down_at <= 0.45:
+                                win_key_tap(VK_VOLUME_MUTE)
+                            freeze_until = now + CLICK_FREEZE_S
+                    elif fist:
+                        pinky_down = False
+
                     # Victory Sign (V): Tap (<0.7s) = Play/Pause, Hold (>=1.0s) = Screenshot (Win+Shift+S)
                     if is_victory(right_lm) and not idx_down and not mid_down and not ring_down:
                         if victory_since is None:
@@ -559,7 +594,7 @@ class HandController:
                     if idx_dragging:
                         idx_dragging = False
                         user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
-                    idx_down = mid_down = ring_down = False
+                    idx_down = mid_down = ring_down = pinky_down = False
                     prev_palm_x = None
                     swipe_hist.clear()
                     vswipe_hist.clear()
