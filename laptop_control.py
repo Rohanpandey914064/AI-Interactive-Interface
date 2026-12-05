@@ -13,6 +13,7 @@ Runs invisibly (via pythonw.exe) with a tray icon near the clock/Wi-Fi area:
 import ctypes
 import math
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -49,7 +50,12 @@ MOUSEEVENTF_WHEEL = 0x0800
 KEYEVENTF_KEYUP = 0x0002
 VK_MENU = 0x12
 VK_SHIFT = 0x10
+VK_CONTROL = 0x11
+VK_LWIN = 0x5B
 VK_TAB = 0x09
+VK_D = 0x44
+VK_S = 0x53
+VK_MEDIA_PLAY_PAUSE = 0xB3
 
 
 def win_move(nx: float, ny: float):
@@ -63,6 +69,12 @@ def win_left_click():
     user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
 
 
+def win_double_click():
+    win_left_click()
+    time.sleep(0.05)
+    win_left_click()
+
+
 def win_right_click():
     user32.mouse_event(MOUSEEVENTF_RIGHTDOWN, 0, 0, 0, 0)
     user32.mouse_event(MOUSEEVENTF_RIGHTUP, 0, 0, 0, 0)
@@ -70,6 +82,56 @@ def win_right_click():
 
 def win_scroll(delta: int):
     user32.mouse_event(MOUSEEVENTF_WHEEL, 0, 0, int(delta), 0)
+
+
+def win_ctrl_scroll(delta: int):
+    user32.keybd_event(VK_CONTROL, 0, 0, 0)
+    user32.mouse_event(MOUSEEVENTF_WHEEL, 0, 0, int(delta), 0)
+    user32.keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0)
+
+
+def win_combo(*vks):
+    def _send():
+        for vk in vks:
+            user32.keybd_event(vk, 0, 0, 0)
+            time.sleep(0.03)
+        for vk in reversed(vks):
+            user32.keybd_event(vk, 0, KEYEVENTF_KEYUP, 0)
+            time.sleep(0.02)
+
+    threading.Thread(target=_send, daemon=True).start()
+
+
+def win_play_pause():
+    user32.keybd_event(VK_MEDIA_PLAY_PAUSE, 0, 0, 0)
+    user32.keybd_event(VK_MEDIA_PLAY_PAUSE, 0, KEYEVENTF_KEYUP, 0)
+
+
+_brightness_lock = threading.Lock()
+_brightness_val = [None]
+
+
+def adjust_brightness(delta_pct: int):
+    """Adjusts laptop screen brightness via WMI in a background thread."""
+    def _run():
+        if not _brightness_lock.acquire(blocking=False):
+            return
+        try:
+            cmd = (
+                "$b = (Get-WmiObject -Namespace root/WMI -Class WmiMonitorBrightness).CurrentBrightness; "
+                f"$n = [Math]::Max(5, [Math]::Min(100, $b + ({int(delta_pct)}))); "
+                "(Get-WmiObject -Namespace root/WMI -Class WmiMonitorBrightnessMethods).WmiSetBrightness(1, $n)"
+            )
+            subprocess.run(
+                ["powershell.exe", "-NoLogo", "-NoProfile", "-Command", cmd],
+                capture_output=True, creationflags=0x08000000, timeout=3
+            )
+        except Exception:
+            pass
+        finally:
+            _brightness_lock.release()
+
+    threading.Thread(target=_run, daemon=True).start()
 
 
 def win_alt_tab(reverse: bool = False):
@@ -140,14 +202,45 @@ def is_fist(lm) -> bool:
     )
 
 
+def finger_extended(lm, tip: int, pip: int, ratio: float = 1.15) -> bool:
+    return dist2d(lm[0], lm[tip]) > dist2d(lm[0], lm[pip]) * ratio
+
+
 def is_open_hand(lm) -> bool:
-    w = lm[0]
-    extended = sum(
-        1
-        for tip, pip in ((8, 6), (12, 10), (16, 14), (20, 18))
-        if dist2d(w, lm[tip]) > dist2d(w, lm[pip]) * 1.15
-    )
+    extended = sum(1 for tip, pip in ((8, 6), (12, 10), (16, 14), (20, 18)) if finger_extended(lm, tip, pip))
     return extended >= 3
+
+
+def is_three_fingers(lm) -> bool:
+    """Index, Middle, Ring extended; Pinky curled."""
+    return (
+        finger_extended(lm, 8, 6, 1.15)
+        and finger_extended(lm, 12, 10, 1.15)
+        and finger_extended(lm, 16, 14, 1.15)
+        and not finger_extended(lm, 20, 18, 1.12)
+    )
+
+
+def is_victory(lm) -> bool:
+    """Index + Middle extended (Peace/V sign); Ring + Pinky curled."""
+    return (
+        finger_extended(lm, 8, 6, 1.15)
+        and finger_extended(lm, 12, 10, 1.15)
+        and not finger_extended(lm, 16, 14, 1.12)
+        and not finger_extended(lm, 20, 18, 1.12)
+    )
+
+
+def is_claw(lm) -> bool:
+    """5-finger half-curled claw pose for 2s Sleep/Wake lock."""
+    w = lm[0]
+    curled = 0
+    for tip, pip in ((8, 6), (12, 10), (16, 14), (20, 18)):
+        r = dist2d(w, lm[tip]) / max(1e-4, dist2d(w, lm[pip]))
+        if 0.85 <= r <= 1.16:
+            curled += 1
+    thumb_out = dist2d(lm[4], lm[9]) / hand_size(lm) > 0.35
+    return curled >= 4 and thumb_out
 
 
 class HandController:
@@ -182,7 +275,7 @@ class HandController:
         prev_kt = 0.0
         smooth_dx = smooth_dy = 0.0
         last_px = last_py = -1
-        idx_down = mid_down = False
+        idx_down = mid_down = ring_down = False
         idx_down_at = 0.0
         idx_dragging = False
         idx_first_at = mid_first_at = 0.0
@@ -190,7 +283,11 @@ class HandController:
         left_idx_down = left_mid_down = False
         last_scroll_at = 0.0
         last_alt_tab_at = 0.0
+        last_vswipe_at = 0.0
         swipe_hist = []
+        vswipe_hist = []
+        zoom_prev_dist = None
+        last_zoom_at = 0.0
         last_ts_ms = 0
         prev_palm_x = prev_palm_y = None
         prev_palm_t = 0.0
@@ -246,8 +343,31 @@ class HandController:
                         elif right_lm is None:
                             right_lm = lm
 
+                # --- TWO-HAND PINCH ZOOM (Ctrl + Scroll) ---
+                two_hand_zoom = False
+                if right_lm is not None and left_lm is not None:
+                    ri_pinch = finger_gap(right_lm, 8) < CLICK_PINCH_ON
+                    li_pinch = finger_gap(left_lm, 8) < CLICK_PINCH_ON
+                    if ri_pinch and li_pinch and not idx_dragging:
+                        two_hand_zoom = True
+                        rx, ry = 1.0 - right_lm[9].x, right_lm[9].y
+                        lx, ly = 1.0 - left_lm[9].x, left_lm[9].y
+                        zdist = math.hypot(rx - lx, ry - ly)
+                        if zoom_prev_dist is None:
+                            zoom_prev_dist = zdist
+                        else:
+                            dz = zdist - zoom_prev_dist
+                            if abs(dz) > 0.018 and now - last_zoom_at > 0.06:
+                                last_zoom_at = now
+                                zoom_prev_dist = zdist
+                                win_ctrl_scroll(120 if dz > 0 else -120)
+                    else:
+                        zoom_prev_dist = None
+                else:
+                    zoom_prev_dist = None
+
                 # --- RIGHT HAND: fist = move cursor, open = pause + double-pinch clicks ---
-                if right_lm is not None:
+                if right_lm is not None and not two_hand_zoom:
                     fist = is_fist(right_lm)
                     i_gap = finger_gap(right_lm, 8)
                     m_gap = finger_gap(right_lm, 12)
@@ -332,6 +452,37 @@ class HandController:
                     elif fist:
                         mid_down = False
 
+                    if not fist and not fast_move and not idx_down and not mid_down:
+                        r_gap = finger_gap(right_lm, 16)
+                        if not ring_down and r_gap < CLICK_PINCH_ON + 0.02:
+                            ring_down = True
+                            freeze_until = now + CLICK_FREEZE_S
+                            win_double_click()
+                        elif ring_down and r_gap > CLICK_PINCH_OFF + 0.02:
+                            ring_down = False
+                            freeze_until = now + CLICK_FREEZE_S
+                    elif fist:
+                        ring_down = False
+
+                    # 3-Finger Vertical Swipe: Up = Win+Tab (Task View), Down = Win+D (Desktop)
+                    if now - last_vswipe_at > 1.0:
+                        three_up = is_three_fingers(right_lm) and not idx_down and not mid_down and not ring_down
+                        vswipe_hist.append((now, palm_x, palm_y, three_up))
+                        vswipe_hist = [(t, x, y, ok3) for t, x, y, ok3 in vswipe_hist if now - t <= 0.45]
+                        if len(vswipe_hist) >= 4:
+                            ok3_ratio = sum(1 for _, _, _, ok3 in vswipe_hist if ok3) / len(vswipe_hist)
+                            dx_v = vswipe_hist[-1][1] - vswipe_hist[0][1]
+                            dy_v = vswipe_hist[-1][2] - vswipe_hist[0][2]
+                            if ok3_ratio >= 0.6 and abs(dy_v) > 0.16 and abs(dy_v) > 1.8 * abs(dx_v):
+                                last_vswipe_at = now
+                                vswipe_hist.clear()
+                                if dy_v < 0:
+                                    win_combo(VK_LWIN, VK_TAB)
+                                else:
+                                    win_combo(VK_LWIN, VK_D)
+                    else:
+                        vswipe_hist.clear()
+
                     # Open-hand horizontal swipe -> Alt+Tab (forgiving of 1-frame motion blur)
                     if now - last_alt_tab_at > 0.9:
                         is_open = is_open_hand(right_lm) and not idx_down and not mid_down
@@ -352,12 +503,13 @@ class HandController:
                     if idx_dragging:
                         idx_dragging = False
                         user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
-                    idx_down = mid_down = False
+                    idx_down = mid_down = ring_down = False
                     prev_palm_x = None
                     swipe_hist.clear()
+                    vswipe_hist.clear()
 
                 # --- LEFT HAND: hold thumb+index pinch = scroll UP, thumb+middle pinch = scroll DOWN ---
-                if left_lm is not None:
+                if left_lm is not None and not two_hand_zoom:
                     li_gap = finger_gap(left_lm, 8)
                     lm_gap = finger_gap(left_lm, 12)
                     if not left_mid_down:
