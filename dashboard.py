@@ -46,14 +46,6 @@ HTML_PAGE = """<!doctype html>
   }
   .wrap { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
   .hero { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:22px; flex-wrap:wrap; }
-  .brand { display:flex; align-items:center; gap:14px; }
-  .brand-icon {
-    width: 48px; height: 48px; border-radius: 14px;
-    background: linear-gradient(135deg, #2563eb, #1d4ed8);
-    display:flex; align-items:center; justify-content:center;
-    color:#fff; font-size:22px; box-shadow: 0 8px 18px rgba(37,99,235,0.28);
-    flex-shrink:0;
-  }
   h1 { margin:0; font-size:24px; font-weight:700; letter-spacing:-0.02em; color:#0f172a; }
   .sub { color:var(--muted); font-size:13.5px; margin-top:3px; }
   .bar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:14px; }
@@ -115,12 +107,9 @@ HTML_PAGE = """<!doctype html>
 <div class="wrap">
   <header class="hero">
     <div>
-      <div class="brand">
-        <div class="brand-icon">&#10022;</div>
-        <div>
-          <h1>AI Laptop Control</h1>
-          <div class="sub">Control your laptop with simple hand gestures. No keyboard. No mouse.</div>
-        </div>
+      <div>
+        <h1>AI Laptop Control</h1>
+        <div class="sub">Control your laptop with simple hand gestures. No keyboard. No mouse.</div>
       </div>
       <div class="bar">
         <span id="statusPill" class="pill pill-off">Checking...</span>
