@@ -25,69 +25,123 @@ HTML_PAGE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AI Laptop Control — Gesture Dashboard</title>
 <style>
-  :root { color-scheme: dark; --bg:#000000; --card:#0a0a0a; --tile:#111111; --border:#222222; --accent:#10b981; --blue:#38bdf8; --text:#f5f5f5; --muted:#888888; }
+  :root {
+    --bg: #f3f6fc;
+    --card: #ffffff;
+    --tile: #ffffff;
+    --border: #e5eaf2;
+    --blue: #1a6dff;
+    --blue-soft: #eef4ff;
+    --purple-soft: #f3efff;
+    --text: #0f172a;
+    --muted: #64748b;
+  }
   * { box-sizing: border-box; }
-  body { margin:0; font-family: system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--text); }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: linear-gradient(160deg, #eef4ff 0%, #f7f9fc 45%, #f3f6fc 100%);
+    color: var(--text);
+    min-height: 100vh;
+  }
   .wrap { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
-  header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px; margin-bottom:28px; padding-bottom:18px; border-bottom:1px solid var(--border); }
-  h1 { margin:0; font-size:22px; font-weight:600; letter-spacing:-0.02em; }
-  .sub { color:var(--muted); font-size:13px; margin-top:4px; }
-  .bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-  button { cursor:pointer; border:none; border-radius:8px; padding:9px 14px; font-weight:600; font-size:13px; transition:.15s; }
-  .btn-primary { background:var(--accent); color:#022c22; }
-  .btn-primary:hover { filter:brightness(1.1); }
-  .btn-blue { background:#18181b; color:var(--blue); border:1px solid #27272a; }
-  .btn-blue:hover { border-color:var(--blue); }
-  .btn-ghost { background:#111111; color:var(--text); border:1px solid var(--border); }
-  .btn-ghost:hover { border-color:#444; }
-  .btn-danger { background:transparent; color:#f87171; border:1px solid #3f1d1d; padding:6px 10px; font-size:12px; }
-  .pill { padding:5px 11px; border-radius:999px; font-size:11px; font-weight:600; letter-spacing:0.03em; }
-  .pill-on { background:rgba(16,185,129,.12); color:#34d399; border:1px solid rgba(16,185,129,.35); }
-  .pill-off { background:#111111; color:#a1a1aa; border:1px solid var(--border); }
-  .section { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:20px; margin-bottom:20px; }
-  .sec-head { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:16px; flex-wrap:wrap; }
-  .sec-head h2 { margin:0; font-size:16px; font-weight:600; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:10px; }
-  .gcard { background:var(--tile); border:1px solid var(--border); border-radius:10px; padding:10px 12px; display:flex; justify-content:space-between; align-items:center; gap:10px; }
-  .gcard:hover { border-color:#333333; }
+  .hero { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:22px; flex-wrap:wrap; }
+  .brand { display:flex; align-items:center; gap:14px; }
+  .brand-icon {
+    width: 48px; height: 48px; border-radius: 14px;
+    background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    display:flex; align-items:center; justify-content:center;
+    color:#fff; font-size:22px; box-shadow: 0 8px 18px rgba(37,99,235,0.28);
+    flex-shrink:0;
+  }
+  h1 { margin:0; font-size:24px; font-weight:700; letter-spacing:-0.02em; color:#0f172a; }
+  .sub { color:var(--muted); font-size:13.5px; margin-top:3px; }
+  .bar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:14px; }
+  button {
+    cursor:pointer; border:none; border-radius:999px;
+    padding:9px 18px; font-weight:600; font-size:13px; transition:.15s;
+    display:inline-flex; align-items:center; gap:6px;
+  }
+  .btn-primary { background:var(--blue); color:#ffffff; box-shadow: 0 4px 12px rgba(26,109,255,0.25); }
+  .btn-primary:hover { filter:brightness(1.06); transform:translateY(-1px); }
+  .btn-ghost { background:#ffffff; color:#1e293b; border:1px solid var(--border); box-shadow: 0 2px 6px rgba(15,23,42,0.04); }
+  .btn-ghost:hover { border-color:#cbd5e1; background:#f8fafc; }
+  .btn-danger { background:#fef2f2; color:#dc2626; border:1px solid #fecaca; border-radius:8px; padding:5px 10px; font-size:12px; }
+  .pill { padding:8px 16px; border-radius:999px; font-size:12.5px; font-weight:600; display:inline-flex; align-items:center; gap:6px; }
+  .pill-on { background:var(--blue); color:#ffffff; box-shadow: 0 4px 12px rgba(26,109,255,0.22); }
+  .pill-off { background:#e2e8f0; color:#475569; }
+  .section {
+    background:var(--card); border:1px solid var(--border); border-radius:20px;
+    padding:22px 24px; margin-bottom:20px;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.04);
+  }
+  .sec-head { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:18px; flex-wrap:wrap; }
+  .sec-title { display:flex; align-items:center; gap:12px; }
+  .sec-badge { width:38px; height:38px; border-radius:11px; display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0; }
+  .sec-badge.blue { background:var(--blue-soft); color:var(--blue); }
+  .sec-badge.purple { background:var(--purple-soft); color:#7c3aed; }
+  .sec-head h2 { margin:0; font-size:17px; font-weight:700; color:#0f172a; }
+  .grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; }
+  @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+  .gcard {
+    background:var(--tile); border:1px solid #edf1f7; border-radius:14px;
+    padding:10px 14px; display:flex; justify-content:space-between; align-items:center; gap:12px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.025); transition:.15s;
+  }
+  .gcard:hover { border-color:#cbd5e1; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05); }
   .gleft { display:flex; align-items:center; gap:12px; min-width:0; }
-  .gthumb { width:56px; height:56px; border-radius:8px; object-fit:cover; background:#000; border:1px solid var(--border); flex-shrink:0; }
+  .gthumb { width:54px; height:54px; border-radius:12px; object-fit:cover; background:var(--blue-soft); border:1px solid #e2e8f0; flex-shrink:0; }
   .ginfo { min-width:0; }
-  .ginfo h3 { margin:0 0 2px; font-size:14px; font-weight:600; }
-  .ginfo p { margin:0; font-size:12px; color:var(--muted); line-height:1.35; }
-  .tag { display:inline-block; font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:0.04em; color:var(--muted); margin-bottom:2px; }
-  .switch { position:relative; width:40px; height:22px; flex-shrink:0; }
+  .ginfo h3 { margin:0 0 2px; font-size:14px; font-weight:650; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ginfo p { margin:0; font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tag { display:inline-block; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--blue); margin-bottom:2px; }
+  .switch { position:relative; width:44px; height:24px; flex-shrink:0; }
   .switch input { opacity:0; width:0; height:0; }
-  .slider { position:absolute; inset:0; background:#27272a; border-radius:999px; transition:.2s; cursor:pointer; }
-  .slider:before { content:""; position:absolute; width:16px; height:16px; left:3px; top:3px; background:#fff; border-radius:50%; transition:.2s; }
-  input:checked + .slider { background:var(--accent); }
-  input:checked + .slider:before { transform:translateX(18px); }
-  .form-row { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px; margin-bottom:12px; }
-  label { display:block; font-size:12px; color:var(--muted); margin-bottom:5px; }
-  input[type=text], input[type=number], select { width:100%; padding:9px 11px; border-radius:8px; border:1px solid var(--border); background:#000000; color:var(--text); font-size:13px; }
-  .toast { position:fixed; bottom:20px; right:20px; background:#111111; border:1px solid var(--accent); color:#d1fae5; padding:10px 16px; border-radius:10px; font-size:13px; display:none; z-index:99; }
+  .slider { position:absolute; inset:0; background:#cbd5e1; border-radius:999px; transition:.2s; cursor:pointer; }
+  .slider:before { content:""; position:absolute; width:18px; height:18px; left:3px; top:3px; background:#fff; border-radius:50%; transition:.2s; box-shadow: 0 1px 3px rgba(0,0,0,0.2); }
+  input:checked + .slider { background:var(--blue); }
+  input:checked + .slider:before { transform:translateX(20px); }
+  .form-row { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px; margin-bottom:14px; }
+  label { display:block; font-size:12px; font-weight:600; color:#475569; margin-bottom:6px; }
+  input[type=text], input[type=number], select {
+    width:100%; padding:10px 12px; border-radius:10px; border:1px solid var(--border);
+    background:#f8fafc; color:#0f172a; font-size:13.5px; outline:none;
+  }
+  input[type=text]:focus, input[type=number]:focus, select:focus { border-color:var(--blue); background:#ffffff; }
+  .toast { position:fixed; bottom:22px; right:22px; background:#0f172a; color:#ffffff; padding:11px 18px; border-radius:12px; font-size:13px; font-weight:500; box-shadow: 0 10px 25px rgba(15,23,42,0.2); display:none; z-index:99; }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header>
+  <header class="hero">
     <div>
-      <h1>AI Laptop Control — Gesture Dashboard</h1>
-      <div class="sub">Choose which hand gestures to enable, or create your own custom gestures without writing any code.</div>
-    </div>
-    <div class="bar">
-      <span id="statusPill" class="pill pill-off">CHECKING...</span>
-      <button class="btn-primary" onclick="runControl(true)">Save &amp; Run in Background</button>
-      <button class="btn-ghost" onclick="runControl(false)">Pause Tracking</button>
+      <div class="brand">
+        <div class="brand-icon">&#10022;</div>
+        <div>
+          <h1>AI Laptop Control</h1>
+          <div class="sub">Control your laptop with simple hand gestures. No keyboard. No mouse.</div>
+        </div>
+      </div>
+      <div class="bar">
+        <span id="statusPill" class="pill pill-off">Checking...</span>
+        <button class="btn-ghost" onclick="runControl(true)">Save &amp; Run in Background</button>
+        <button class="btn-ghost" onclick="runControl(false)">Pause Tracking</button>
+      </div>
     </div>
   </header>
 
   <section class="section">
     <div class="sec-head">
-      <h2>1. Built-in Hand Gestures</h2>
-      <div class="bar">
-        <button class="btn-ghost" onclick="setAll(true)">Enable All</button>
-        <button class="btn-ghost" onclick="setAll(false)">Disable All</button>
+      <div class="sec-title">
+        <div class="sec-badge blue">&#9995;</div>
+        <div>
+          <h2>Built-in Hand Gestures</h2>
+          <div class="sub">Perform these gestures to control your laptop instantly.</div>
+        </div>
+      </div>
+      <div class="bar" style="margin-top:0;">
+        <button class="btn-ghost" onclick="setAll(true)">&#9654; Enable All</button>
+        <button class="btn-ghost" onclick="setAll(false)">&#9632; Disable All</button>
       </div>
     </div>
     <div id="builtinGrid" class="grid"></div>
@@ -95,7 +149,13 @@ HTML_PAGE = """<!doctype html>
 
   <section class="section">
     <div class="sec-head">
-      <h2>2. Create Custom Hand Gesture (No Code)</h2>
+      <div class="sec-title">
+        <div class="sec-badge purple">&#10024;</div>
+        <div>
+          <h2>Create Custom Hand Gesture (No Code)</h2>
+          <div class="sub">Record your own gesture and assign an action.</div>
+        </div>
+      </div>
     </div>
     <div class="form-row">
       <div>
@@ -134,10 +194,10 @@ HTML_PAGE = """<!doctype html>
       </div>
     </div>
     <div class="bar" style="margin-bottom:14px;">
-      <button class="btn-blue" onclick="capturePose()">1. Capture Live Pose from Camera</button>
+      <button class="btn-primary" onclick="capturePose()">+ Capture Live Pose from Camera</button>
       <span id="poseStatus" class="sub">Hold your custom hand pose in front of the camera, then click Capture.</span>
     </div>
-    <button class="btn-primary" onclick="addCustom()">2. Save Custom Gesture</button>
+    <button class="btn-ghost" onclick="addCustom()">Save Custom Gesture</button>
 
     <div id="customGrid" class="grid" style="margin-top:18px;"></div>
   </section>
