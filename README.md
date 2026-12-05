@@ -28,12 +28,16 @@ Runs silently in the background with a System Tray icon (no terminal or browser 
 
 ### How to Use
 
-1. **Launch:** Double-click **`AI Laptop Control`** on your Desktop (or `Start Laptop Control.bat` / `Launch Laptop Control.vbs` in this folder).
+1. **Launch:** Double-click **`AI Laptop Control`** on your Desktop (or `Start Laptop Control.bat`).
+   - This opens the **Gesture Dashboard** (`http://127.0.0.1:4818`) where you can:
+     - **Toggle any built-in gesture ON / OFF** (only enabled gestures will run).
+     - **Create Custom Hand Gestures (No Code):** Hold any unique hand pose in front of the camera, click **Capture Live Pose**, pick an action (Keyboard Shortcut, Media/Volume key, Mouse Click, or Open Website/App), and click **Save**.
+     - Click **Save & Run in Background** — you can close the browser tab and it keeps running in the System Tray!
 2. **Control from System Tray (bottom-right near Clock / Wi-Fi):**
    - **Green icon:** Active (hand tracking ON).
    - **Amber icon:** Sleep-Locked (gestures paused; hold Namaste 🙏 for 2s to wake).
    - **Gray icon:** OFF (camera released, webcam LED turns off).
-   - **Right-click the icon** to **Turn ON / OFF**, toggle **Start with Windows**, or **Quit**.
+   - **Right-click the icon** to **Open Gesture Dashboard**, **Turn ON / OFF**, toggle **Start with Windows**, or **Quit**.
 3. **Use Hand Gestures** (see **[`GESTURES_GUIDE.pdf`](GESTURES_GUIDE.pdf)** for illustrations):
 
 | Hand | Gesture | What It Does |

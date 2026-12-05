@@ -4,3 +4,4 @@ node_modules/
 Thumbs.db
 *.log
 __pycache__/
+gestures_config.json

@@ -22,5 +22,6 @@ foreach ($lnkPath in $targets) {
 }
 
 $startupDir = Join-Path ([Environment]::GetFolderPath("Startup")) "AI-Laptop-Control.vbs"
-Copy-Item (Join-Path $appDir "Launch Laptop Control.vbs") $startupDir -Force
+$vbs = (Get-Content (Join-Path $appDir "Launch Laptop Control.vbs") -Raw).Replace('laptop_control.py"""', 'laptop_control.py"" --tray"')
+Set-Content -Path $startupDir -Value $vbs -Encoding UTF8
 Write-Host "Enabled Startup: $startupDir"

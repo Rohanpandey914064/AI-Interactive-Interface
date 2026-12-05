@@ -33,6 +33,14 @@ from mediapipe.tasks import python as mp_python
 from mediapipe.tasks.python import vision as mp_vision
 from PIL import Image, ImageDraw
 import pystray
+
+from gesture_config import (
+    compute_signature,
+    load_config,
+    match_signature,
+    run_custom_action,
+)
+from dashboard import open_dashboard, start_dashboard_server
 MODEL_PATH = ROOT / "vendor" / "hand_landmarker.task"
 STARTUP_VBS = Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / "AI-Laptop-Control.vbs"
 LAUNCHER_VBS = ROOT / "Launch Laptop Control.vbs"
@@ -260,7 +268,19 @@ class HandController:
         self.stop_event = threading.Event()
         self.cursor_x = 0.5
         self.cursor_y = 0.5
+        self._cfg_lock = threading.Lock()
+        self.cfg = load_config()
+        self._live_sigs = {"right": None, "left": None}
         self.thread = threading.Thread(target=self._loop, daemon=True)
+
+    def reload_config(self):
+        with self._cfg_lock:
+            self.cfg = load_config()
+
+    def get_live_signature(self, hand: str):
+        with self._cfg_lock:
+            sig = self._live_sigs.get(hand)
+            return list(sig) if sig is not None else None
 
     def start(self):
         self.thread.start()
@@ -314,6 +334,7 @@ class HandController:
         last_play_at = 0.0
         left_3_y = None
         last_bright_at = 0.0
+        custom_state = {}
         last_ts_ms = 0
         prev_palm_x = prev_palm_y = None
         prev_palm_t = 0.0
@@ -369,8 +390,15 @@ class HandController:
                         elif right_lm is None:
                             right_lm = lm
 
+                with self._cfg_lock:
+                    self._live_sigs["right"] = compute_signature(right_lm) if right_lm is not None else None
+                    self._live_sigs["left"] = compute_signature(left_lm) if left_lm is not None else None
+                    cfg = self.cfg
+                en = cfg.get("enabled", {})
+                custom_list = cfg.get("custom", [])
+
                 # --- NAMASTE HOLD (2.0s) -> Sleep / Wake Gesture Lock ---
-                if is_namaste(right_lm, left_lm):
+                if en.get("namaste_lock", True) and is_namaste(right_lm, left_lm):
                     namaste_last_ok = now
                     if namaste_since is None:
                         namaste_since = now
@@ -398,9 +426,28 @@ class HandController:
                     left_3_y = None
                     continue
 
+                # --- CUSTOM NO-CODE GESTURES ---
+                for cg in custom_list:
+                    if not cg.get("enabled", True):
+                        continue
+                    cid = cg.get("id", "")
+                    lm = right_lm if cg.get("hand", "right") == "right" else left_lm
+                    st = custom_state.setdefault(cid, {"since": None, "fired": False, "cooldown": 0.0})
+                    if lm is not None and now >= st["cooldown"] and match_signature(self._live_sigs.get(cg.get("hand", "right")), cg.get("signature")):
+                        if st["since"] is None:
+                            st["since"] = now
+                            st["fired"] = False
+                        elif not st["fired"] and now - st["since"] >= float(cg.get("holdSec", 0.3)):
+                            st["fired"] = True
+                            st["cooldown"] = now + 1.2
+                            run_custom_action(cg.get("action", {}))
+                    else:
+                        st["since"] = None
+                        st["fired"] = False
+
                 # --- TWO-HAND PINCH ZOOM (Ctrl + Scroll) ---
                 two_hand_zoom = False
-                if right_lm is not None and left_lm is not None:
+                if en.get("zoom", True) and right_lm is not None and left_lm is not None:
                     ri_pinch = finger_gap(right_lm, 8) < CLICK_PINCH_ON
                     li_pinch = finger_gap(left_lm, 8) < CLICK_PINCH_ON
                     if ri_pinch and li_pinch and not idx_dragging:
@@ -435,7 +482,7 @@ class HandController:
                         fast_move = spd > FAST_MOVE_VETO
                     prev_palm_x, prev_palm_y, prev_palm_t = palm_x, palm_y, now
 
-                    if (fist or idx_dragging) and now >= freeze_until:
+                    if ((en.get("cursor_move", True) and fist) or idx_dragging) and now >= freeze_until:
                         if not was_fist:
                             was_fist = True
                             prev_kx, prev_ky, prev_kt = palm_x, palm_y, now
@@ -466,12 +513,12 @@ class HandController:
                         was_fist = False
                         smooth_dx = smooth_dy = 0.0
 
-                    if not fist and not fast_move and not mid_down:
+                    if (en.get("left_click", True) or en.get("hold_drag", True)) and not fist and not fast_move and not mid_down:
                         if not idx_down and i_gap < CLICK_PINCH_ON:
                             idx_down = True
                             idx_down_at = now
                             freeze_until = now + CLICK_FREEZE_S
-                        elif idx_down and not idx_dragging and i_gap <= CLICK_PINCH_OFF and now - idx_down_at >= HOLD_DRAG_S:
+                        elif en.get("hold_drag", True) and idx_down and not idx_dragging and i_gap <= CLICK_PINCH_OFF and now - idx_down_at >= HOLD_DRAG_S:
                             idx_dragging = True
                             idx_first_at = 0.0
                             user32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
@@ -480,7 +527,7 @@ class HandController:
                             if idx_dragging:
                                 idx_dragging = False
                                 user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
-                            elif now - idx_first_at <= DOUBLE_PINCH_S:
+                            elif en.get("left_click", True) and now - idx_first_at <= DOUBLE_PINCH_S:
                                 idx_first_at = 0.0
                                 win_left_click()
                             else:
@@ -492,7 +539,7 @@ class HandController:
                             user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
                         idx_down = False
 
-                    if not fist and not fast_move and not idx_down:
+                    if en.get("right_click", True) and not fist and not fast_move and not idx_down:
                         if not mid_down and m_gap < CLICK_PINCH_ON + 0.02:
                             mid_down = True
                             freeze_until = now + CLICK_FREEZE_S
@@ -507,7 +554,7 @@ class HandController:
                     elif fist:
                         mid_down = False
 
-                    if not fist and not fast_move and not idx_down and not mid_down:
+                    if en.get("double_click", True) and not fist and not fast_move and not idx_down and not mid_down:
                         r_gap = finger_gap(right_lm, 16)
                         if not ring_down and r_gap < CLICK_PINCH_ON + 0.02:
                             ring_down = True
@@ -519,7 +566,7 @@ class HandController:
                     elif fist:
                         ring_down = False
 
-                    if not fist and not fast_move and not idx_down and not mid_down and not ring_down:
+                    if en.get("volume", True) and not fist and not fast_move and not idx_down and not mid_down and not ring_down:
                         p_gap = finger_gap(right_lm, 20)
                         if not pinky_down and p_gap < CLICK_PINCH_ON + 0.03:
                             pinky_down = True
@@ -543,7 +590,7 @@ class HandController:
                         pinky_down = False
 
                     # Right Victory Sign (V): Tap = Play/Pause media
-                    if is_victory(right_lm) and not idx_down and not mid_down and not ring_down and not pinky_down:
+                    if en.get("play_pause", True) and is_victory(right_lm) and not idx_down and not mid_down and not ring_down and not pinky_down:
                         victory_last_ok = now
                         if victory_since is None:
                             victory_since = now
@@ -555,7 +602,7 @@ class HandController:
                         victory_since = None
 
                     # 3-Finger Vertical Swipe: Up = Win+Tab (Task View), Down = Win+D (Desktop)
-                    if now - last_vswipe_at > 1.0:
+                    if en.get("three_swipe", True) and now - last_vswipe_at > 1.0:
                         three_up = is_three_fingers(right_lm) and not idx_down and not mid_down and not ring_down
                         vswipe_hist.append((now, palm_x, palm_y, three_up))
                         vswipe_hist = [(t, x, y, ok3) for t, x, y, ok3 in vswipe_hist if now - t <= 0.45]
@@ -574,7 +621,7 @@ class HandController:
                         vswipe_hist.clear()
 
                     # Open-hand horizontal swipe -> Alt+Tab (forgiving of 1-frame motion blur)
-                    if now - last_alt_tab_at > 0.9:
+                    if en.get("alt_tab", True) and now - last_alt_tab_at > 0.9:
                         is_open = is_open_hand(right_lm) and not idx_down and not mid_down
                         swipe_hist.append((now, palm_x, palm_y, is_open))
                         swipe_hist = [(t, x, y, o) for t, x, y, o in swipe_hist if now - t <= 0.45]
@@ -602,22 +649,26 @@ class HandController:
                 if left_lm is not None and not two_hand_zoom:
                     li_gap = finger_gap(left_lm, 8)
                     lm_gap = finger_gap(left_lm, 12)
-                    if not left_mid_down:
+                    if en.get("scroll_up", True) and not left_mid_down:
                         if not left_idx_down and li_gap < CLICK_PINCH_ON:
                             left_idx_down = True
                         elif left_idx_down and li_gap > CLICK_PINCH_OFF:
                             left_idx_down = False
-                    if not left_idx_down:
+                    elif not en.get("scroll_up", True):
+                        left_idx_down = False
+                    if en.get("scroll_down", True) and not left_idx_down:
                         if not left_mid_down and lm_gap < CLICK_PINCH_ON + 0.02:
                             left_mid_down = True
                         elif left_mid_down and lm_gap > CLICK_PINCH_OFF + 0.02:
                             left_mid_down = False
+                    elif not en.get("scroll_down", True):
+                        left_mid_down = False
                     if (left_idx_down or left_mid_down) and now - last_scroll_at >= SCROLL_INTERVAL_S:
                         last_scroll_at = now
                         win_scroll(SCROLL_STEP if left_idx_down else -SCROLL_STEP)
 
                     # Left hand Victory (V) Hold (1.0s) -> Screenshot (Win+Shift+S)
-                    if not left_idx_down and not left_mid_down and is_victory(left_lm):
+                    if en.get("screenshot", True) and not left_idx_down and not left_mid_down and is_victory(left_lm):
                         left_victory_last_ok = now
                         if left_victory_since is None:
                             left_victory_since = now
@@ -630,7 +681,7 @@ class HandController:
                         left_victory_fired = False
 
                     # Left hand 3-finger Up/Down -> Screen Brightness
-                    if not left_idx_down and not left_mid_down and is_three_fingers(left_lm):
+                    if en.get("brightness", True) and not left_idx_down and not left_mid_down and is_three_fingers(left_lm):
                         ly = left_lm[9].y
                         if left_3_y is None:
                             left_3_y = ly
@@ -675,13 +726,17 @@ def toggle_startup():
         STARTUP_VBS.unlink(missing_ok=True)
     else:
         STARTUP_VBS.parent.mkdir(parents=True, exist_ok=True)
-        STARTUP_VBS.write_text(LAUNCHER_VBS.read_text(encoding="utf-8"), encoding="utf-8")
+        txt = LAUNCHER_VBS.read_text(encoding="utf-8").replace('laptop_control.py"""', 'laptop_control.py"" --tray"')
+        STARTUP_VBS.write_text(txt, encoding="utf-8")
 
 
 def main():
-    # Prevent duplicate tray instances if the app icon is clicked more than once
+    tray_only = "--tray" in sys.argv
+    # Prevent duplicate tray instances; clicking the app icon again opens the Dashboard
     mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "Global\\AILaptopControlTrayMutex")
     if ctypes.windll.kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+        if not tray_only:
+            open_dashboard()
         return
 
     ctrl = HandController()
@@ -691,6 +746,10 @@ def main():
         icon.icon = make_tray_icon(ctrl.enabled, ctrl.locked)
         state_lbl = "OFF" if not ctrl.enabled else ("LOCKED" if ctrl.locked else "ON")
         icon.title = f"AI Laptop Control ({state_lbl})"
+        icon.update_menu()
+
+    def on_dashboard(_icon, _item):
+        open_dashboard()
 
     def on_toggle(icon, _item):
         ctrl.enabled = not ctrl.enabled
@@ -705,10 +764,10 @@ def main():
         icon.stop()
 
     menu = pystray.Menu(
+        pystray.MenuItem("Open Gesture Dashboard", on_dashboard, default=True),
         pystray.MenuItem(
             lambda _i: "Turn OFF" if ctrl.enabled else "Turn ON",
             on_toggle,
-            default=True,
         ),
         pystray.MenuItem(
             "Start with Windows",
@@ -725,6 +784,10 @@ def main():
         "AI Laptop Control (ON)",
         menu,
     )
+
+    start_dashboard_server(ctrl, on_state_change=lambda: refresh(tray))
+    if not tray_only:
+        open_dashboard()
 
     def on_setup(icon):
         icon.visible = True
