@@ -38,14 +38,23 @@ Look for the circle icon in the Windows System Tray (bottom-right near the clock
 
 ### Laptop Control Hand Gestures
 
-- **Right hand, closed fist**: Move the Windows mouse cursor smoothly (touchpad-style with pointer acceleration).
+![AI Laptop Control Hand Gestures Guide](GESTURES_GUIDE.png)
+
+- **Right hand, closed fist**: Move the Windows mouse cursor smoothly (Enhance Pointer Precision).
 - **Right hand, open hand**: Pause cursor movement right where it is.
 - **Right hand (open), double thumb + index pinch**: Left click.
 - **Right hand (open), hold thumb + index pinch (`> 0.35s`) and move**: Hold & drag (grab windows, files, text selection, sliders; release pinch to drop).
 - **Right hand (open), double thumb + middle pinch**: Right click.
+- **Right hand (open), thumb + ring pinch**: Double click (open folders/files).
+- **Right hand, open-hand sideways swipe**: Switch windows (`Alt+Tab` / `Alt+Shift+Tab`).
+- **Right hand, 3-finger swipe up / down**: Task View (`Win+Tab`) / Show Desktop (`Win+D`).
+- **Right hand, Victory (`✌️`) tap (`< 0.7s`)**: Media Play / Pause.
+- **Right hand, Victory (`✌️`) hold (`1.0s`)**: Screenshot (`Win+Shift+S`).
+- **Right hand, 5-finger claw hold (`2.0s`)**: Sleep / Wake Gesture Lock (Amber tray icon).
 - **Left hand, hold thumb + index pinch**: Smooth scroll UP.
 - **Left hand, hold thumb + middle pinch**: Smooth scroll DOWN.
-- **Right hand, open-hand sideways swipe**: Switch windows (`Alt+Tab`).
+- **Left hand, 3-finger move up / down**: Screen Brightness Up / Down.
+- **Both hands, pinch & pull apart / push together**: Zoom In / Out (`Ctrl + Scroll`).
 
 ---
 
