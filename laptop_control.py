@@ -246,6 +246,8 @@ def is_claw(lm) -> bool:
 class HandController:
     def __init__(self):
         self.enabled = True
+        self.locked = False
+        self.on_lock_change = None
         self.stop_event = threading.Event()
         self.cursor_x = 0.5
         self.cursor_y = 0.5
@@ -288,6 +290,13 @@ class HandController:
         vswipe_hist = []
         zoom_prev_dist = None
         last_zoom_at = 0.0
+        claw_since = None
+        claw_toggled = False
+        victory_since = None
+        victory_fired = False
+        last_play_at = 0.0
+        left_3_y = None
+        last_bright_at = 0.0
         last_ts_ms = 0
         prev_palm_x = prev_palm_y = None
         prev_palm_t = 0.0
@@ -342,6 +351,33 @@ class HandController:
                             left_lm = lm
                         elif right_lm is None:
                             right_lm = lm
+
+                # --- 5-FINGER CLAW HOLD (2.0s) -> Sleep / Wake Gesture Lock ---
+                if right_lm is not None and is_claw(right_lm):
+                    if claw_since is None:
+                        claw_since = now
+                        claw_toggled = False
+                    elif not claw_toggled and now - claw_since >= 2.0:
+                        claw_toggled = True
+                        self.locked = not self.locked
+                        if idx_dragging:
+                            idx_dragging = False
+                            user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+                        if self.on_lock_change:
+                            self.on_lock_change()
+                else:
+                    claw_since = None
+                    claw_toggled = False
+
+                if self.locked:
+                    was_fist = False
+                    idx_down = mid_down = ring_down = left_idx_down = left_mid_down = False
+                    swipe_hist.clear()
+                    vswipe_hist.clear()
+                    zoom_prev_dist = None
+                    victory_since = None
+                    left_3_y = None
+                    continue
 
                 # --- TWO-HAND PINCH ZOOM (Ctrl + Scroll) ---
                 two_hand_zoom = False
@@ -464,6 +500,23 @@ class HandController:
                     elif fist:
                         ring_down = False
 
+                    # Victory Sign (V): Tap (<0.7s) = Play/Pause, Hold (>=1.0s) = Screenshot (Win+Shift+S)
+                    if is_victory(right_lm) and not idx_down and not mid_down and not ring_down:
+                        if victory_since is None:
+                            victory_since = now
+                            victory_fired = False
+                        elif not victory_fired and now - victory_since >= 1.0:
+                            victory_fired = True
+                            win_combo(VK_LWIN, VK_SHIFT, VK_S)
+                    else:
+                        if victory_since is not None and not victory_fired:
+                            dur = now - victory_since
+                            if 0.08 <= dur <= 0.70 and now - last_play_at > 0.9:
+                                last_play_at = now
+                                win_play_pause()
+                        victory_since = None
+                        victory_fired = False
+
                     # 3-Finger Vertical Swipe: Up = Win+Tab (Task View), Down = Win+D (Desktop)
                     if now - last_vswipe_at > 1.0:
                         three_up = is_three_fingers(right_lm) and not idx_down and not mid_down and not ring_down
@@ -525,18 +578,36 @@ class HandController:
                     if (left_idx_down or left_mid_down) and now - last_scroll_at >= SCROLL_INTERVAL_S:
                         last_scroll_at = now
                         win_scroll(SCROLL_STEP if left_idx_down else -SCROLL_STEP)
+
+                    # Left hand 3-finger Up/Down -> Screen Brightness
+                    if not left_idx_down and not left_mid_down and is_three_fingers(left_lm):
+                        ly = left_lm[9].y
+                        if left_3_y is None:
+                            left_3_y = ly
+                        elif abs(ly - left_3_y) > 0.025 and now - last_bright_at > 0.25:
+                            last_bright_at = now
+                            adjust_brightness(8 if ly < left_3_y else -8)
+                            left_3_y = ly
+                    else:
+                        left_3_y = None
                 else:
                     left_idx_down = left_mid_down = False
+                    left_3_y = None
         finally:
             if cap is not None:
                 cap.release()
             landmarker.close()
 
 
-def make_tray_icon(active: bool) -> Image.Image:
+def make_tray_icon(active: bool, locked: bool = False) -> Image.Image:
     img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    bg = (16, 185, 129, 255) if active else (100, 116, 139, 255)
+    if not active:
+        bg = (100, 116, 139, 255)
+    elif locked:
+        bg = (245, 158, 11, 255)  # Amber when sleep-locked
+    else:
+        bg = (16, 185, 129, 255)
     d.ellipse((6, 6, 58, 58), fill=bg, outline=(255, 255, 255, 220), width=4)
     d.ellipse((24, 24, 40, 40), fill=(255, 255, 255, 255))
     return img
@@ -564,8 +635,9 @@ def main():
     ctrl.start()
 
     def refresh(icon):
-        icon.icon = make_tray_icon(ctrl.enabled)
-        icon.title = f"AI Laptop Control ({'ON' if ctrl.enabled else 'OFF'})"
+        icon.icon = make_tray_icon(ctrl.enabled, ctrl.locked)
+        state_lbl = "OFF" if not ctrl.enabled else ("LOCKED" if ctrl.locked else "ON")
+        icon.title = f"AI Laptop Control ({state_lbl})"
 
     def on_toggle(icon, _item):
         ctrl.enabled = not ctrl.enabled
@@ -604,6 +676,7 @@ def main():
     def on_setup(icon):
         icon.visible = True
 
+    ctrl.on_lock_change = lambda: refresh(tray)
     tray.run(setup=on_setup)
 
 
