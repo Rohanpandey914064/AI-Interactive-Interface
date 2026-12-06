@@ -4,7 +4,7 @@ Control your Windows laptop hands-free from the System Tray, or use the Browser 
 
 ---
 
-## Part 1: Magic Hand — Windows Laptop Control (Background Tray App)
+## Magic Hand — Windows Laptop Control (Background Tray App)
 
 Runs silently in the background with a System Tray icon (no terminal or browser window needed).
 
