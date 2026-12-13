@@ -35,7 +35,7 @@ Runs silently in the background with a System Tray icon (no terminal or browser 
      - Click **Save & Run in Background** — you can close the browser tab and it keeps running in the System Tray!
 2. **Control from System Tray (bottom-right near Clock / Wi-Fi):**
    - **Green icon:** Active (hand tracking ON).
-   - **Amber icon:** Sleep-Locked (gestures paused; hold Namaste 🙏 for 2s to wake).
+   - **Amber icon:** Sleep-Locked (gestures paused; hold Namaste for 2s to wake).
    - **Gray icon:** OFF (camera released, webcam LED turns off).
    - **Right-click the icon** to **Open Gesture Dashboard**, **Turn ON / OFF**, toggle **Start with Windows**, or **Quit**.
 3. **Use Hand Gestures** (see **[`GESTURES_GUIDE.pdf`](GESTURES_GUIDE.pdf)** for illustrations):
