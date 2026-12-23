@@ -70,26 +70,26 @@ def extract_eye_features(lm):
     ear_l = _ear(lm, L_OUTER, L_INNER, L_TOP, L_BOT)
     ear_r = _ear(lm, R_INNER, R_OUTER, R_TOP, R_BOT)
 
-    def eye_ratio(outer, inner, top, bot, iris):
+    def eye_ratio(outer, inner, iris):
+        # Use fixed outer/inner eye corners (never move during blinks/squints)
         x0, x1 = lm[outer].x, lm[inner].x
-        y0, y1 = lm[top].y, lm[bot].y
+        y_mid = (lm[outer].y + lm[inner].y) * 0.5
         dx = x1 - x0
-        dy = y1 - y0
-        if abs(dx) < 1e-4 or abs(dy) < 1e-4:
+        if abs(dx) < 1e-4:
             return None
         rx = (lm[iris].x - x0) / dx
-        ry = (lm[iris].y - (y0 + y1) * 0.5) / max(1e-4, abs(dx) * 0.35)
+        ry = (lm[iris].y - y_mid) / max(1e-4, abs(dx) * 0.35)
         return rx, ry
 
     l_open = ear_l > EAR_CLOSE
     r_open = ear_r > EAR_CLOSE
     ratios = []
     if l_open:
-        r = eye_ratio(L_OUTER, L_INNER, L_TOP, L_BOT, L_IRIS)
+        r = eye_ratio(L_OUTER, L_INNER, L_IRIS)
         if r is not None:
             ratios.append(r)
     if r_open:
-        r = eye_ratio(R_INNER, R_OUTER, R_TOP, R_BOT, R_IRIS)
+        r = eye_ratio(R_INNER, R_OUTER, R_IRIS)
         if r is not None:
             ratios.append(r)
 
@@ -106,17 +106,29 @@ def extract_eye_features(lm):
     yaw = (lm[NOSE_TIP].x - eye_mid_x) / span
     pitch = (lm[NOSE_TIP].y - eye_mid_y) / span
 
-    feat = [rx, ry, yaw, pitch, rx * rx, ry * ry, rx * ry, 1.0]
+    # Linear + stable head-compensated features (avoids quadratic edge blow-up)
+    feat = [rx, ry, yaw, pitch, 1.0]
     return feat, ear_l, ear_r
 
 
 def fit_polynomial_model(samples: list[tuple[list[float], float, float]]):
-    """Fits Ridge-regularized 2nd-degree polynomial mapping from eye features -> (sx, sy)."""
-    X = np.array([s[0] for s in samples], dtype=np.float64)
-    Yx = np.array([s[1] for s in samples], dtype=np.float64)
-    Yy = np.array([s[2] for s in samples], dtype=np.float64)
-    reg = np.eye(X.shape[1], dtype=np.float64) * 1e-2
-    reg[-1, -1] = 0.0  # don't regularize bias
+    """Fits Ridge-regularized mapping using per-target median centroids to reject blink outliers."""
+    by_target = {}
+    for feat, tx, ty in samples:
+        by_target.setdefault((tx, ty), []).append(feat)
+
+    X_rows, Yx_rows, Yy_rows = [], [], []
+    for (tx, ty), feats in by_target.items():
+        med = np.median(np.array(feats, dtype=np.float64), axis=0)
+        X_rows.append(med)
+        Yx_rows.append(tx)
+        Yy_rows.append(ty)
+
+    X = np.array(X_rows, dtype=np.float64)
+    Yx = np.array(Yx_rows, dtype=np.float64)
+    Yy = np.array(Yy_rows, dtype=np.float64)
+    reg = np.eye(X.shape[1], dtype=np.float64) * 0.08
+    reg[-1, -1] = 0.0
     A = X.T @ X + reg
     wx = np.linalg.solve(A, X.T @ Yx)
     wy = np.linalg.solve(A, X.T @ Yy)
@@ -138,8 +150,8 @@ def load_calibration():
     return None
 
 
-def find_magnetic_target(px: int, py: int, radius: int = 44):
-    """Lightweight Windows child-control snap near (px, py) using EnumChildWindows."""
+def find_magnetic_target(px: int, py: int, radius: int = 26):
+    """Lightweight Windows button snap near (px, py) using EnumChildWindows."""
     fg = user32.GetForegroundWindow()
     if not fg:
         return None
@@ -156,7 +168,7 @@ def find_magnetic_target(px: int, py: int, radius: int = 44):
             return True
         w = r.right - r.left
         h = r.bottom - r.top
-        if 12 <= w <= 260 and 12 <= h <= 90:
+        if 14 <= w <= 130 and 14 <= h <= 48:
             cx = (r.left + r.right) // 2
             cy = (r.top + r.bottom) // 2
             d = math.hypot(cx - px, cy - py)
@@ -301,6 +313,8 @@ class EyeController:
         edge_since = None
         last_snap_at = 0.0
         cached_snap = None
+        feat_buf = []
+        last_gaze_t = time.monotonic()
 
         try:
             while not self.stop_event.is_set():
@@ -392,25 +406,32 @@ class EyeController:
                         user32.mouse_event(MOUSEEVENTF_RIGHTDOWN, 0, 0, 0, 0)
                         user32.mouse_event(MOUSEEVENTF_RIGHTUP, 0, 0, 0, 0)
 
-                # Gaze cursor movement (requires calibration or falls back to raw ratio)
+                # Gaze cursor movement (5-frame median pre-filter + smooth One-Euro filter)
                 if feat is not None and lwink_at is None and rwink_at is None:
-                    if self.model is not None:
-                        wx, wy = self.model
-                        fv = np.array(feat, dtype=np.float64)
-                        raw_x = float(np.clip(fv @ wx, 0.0, 1.0))
-                        raw_y = float(np.clip(fv @ wy, 0.0, 1.0))
-                    else:
-                        raw_x = max(0.0, min(1.0, (feat[0] - 0.25) / 0.5))
-                        raw_y = max(0.0, min(1.0, (feat[1] + 0.15) / 0.3))
+                    feat_buf.append(feat)
+                    if len(feat_buf) > 5:
+                        feat_buf.pop(0)
+                    med_feat = np.median(np.array(feat_buf, dtype=np.float64), axis=0)
 
-                    # Fixation vs Saccade adaptive filter
-                    dist = math.hypot(raw_x - self.cursor_x, raw_y - self.cursor_y)
-                    if dist < 0.004:
-                        alpha = 0.0  # rock-steady deadzone during fixation
-                    elif dist < 0.055:
-                        alpha = 0.15  # smooth fixation
+                    if self.model is not None and len(self.model[0]) == len(med_feat):
+                        wx, wy = self.model
+                        raw_x = float(np.clip(med_feat @ wx, 0.0, 1.0))
+                        raw_y = float(np.clip(med_feat @ wy, 0.0, 1.0))
                     else:
-                        alpha = 0.62  # fast saccade jump
+                        raw_x = max(0.0, min(1.0, (float(med_feat[0]) - 0.25) / 0.5))
+                        raw_y = max(0.0, min(1.0, (float(med_feat[1]) + 0.15) / 0.3))
+
+                    dt_g = max(0.008, min(0.1, now - last_gaze_t))
+                    last_gaze_t = now
+                    dist = math.hypot(raw_x - self.cursor_x, raw_y - self.cursor_y)
+                    if dist < 0.008:
+                        alpha = 0.0  # strong deadzone removes micro-jitter
+                    else:
+                        # Continuous One-Euro style cutoff (no sudden alpha jump)
+                        speed = dist / dt_g
+                        cutoff = 0.55 + 1.8 * min(1.0, speed / 1.2)
+                        tau = 1.0 / (2.0 * math.pi * cutoff)
+                        alpha = 1.0 / (1.0 + tau / dt_g)
 
                     if alpha > 0:
                         self.cursor_x += alpha * (raw_x - self.cursor_x)
@@ -419,9 +440,9 @@ class EyeController:
                     px = max(0, min(SCREEN_W - 1, int(round(self.cursor_x * (SCREEN_W - 1)))))
                     py = max(0, min(SCREEN_H - 1, int(round(self.cursor_y * (SCREEN_H - 1)))))
 
-                    # Magnetic UI snap when fixating near a clickable control
-                    if dist < 0.045:
-                        if now - last_snap_at > 0.12:
+                    # Gentle Magnetic UI snap only when truly fixated
+                    if dist < 0.015:
+                        if now - last_snap_at > 0.15:
                             last_snap_at = now
                             cached_snap = find_magnetic_target(px, py)
                         if cached_snap is not None:
