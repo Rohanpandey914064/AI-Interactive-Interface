@@ -113,9 +113,6 @@ HTML_PAGE = """<!doctype html>
       </div>
       <div class="bar">
         <span id="statusPill" class="pill pill-off">Checking...</span>
-        <button id="btnHandMode" class="btn-ghost" onclick="switchMode('hand')">Hand Mode</button>
-        <button id="btnEyeMode" class="btn-ghost" onclick="switchMode('eye')">Eye Mode</button>
-        <button class="btn-ghost" onclick="calibrateEyes()">Calibrate Eyes (9-Point)</button>
         <button class="btn-ghost" onclick="runControl(true)">Save &amp; Run in Background</button>
         <button class="btn-ghost" onclick="runControl(false)">Pause Tracking</button>
       </div>
@@ -267,17 +264,14 @@ async function loadState() {
 
 function render() {
   const pill = document.getElementById('statusPill');
-  const mode = state.mode || 'hand';
-  document.getElementById('btnHandMode').className = mode === 'hand' ? 'btn-primary' : 'btn-ghost';
-  document.getElementById('btnEyeMode').className = mode === 'eye' ? 'btn-primary' : 'btn-ghost';
   if (!state.running) {
     pill.textContent = 'Paused (OFF)';
     pill.className = 'pill pill-off';
   } else if (state.locked) {
-    pill.textContent = mode === 'eye' ? 'Eye Locked (Close both 1.5s)' : 'Locked (Namaste to wake)';
+    pill.textContent = 'Locked (Namaste to wake)';
     pill.className = 'pill pill-off';
   } else {
-    pill.textContent = mode === 'eye' ? 'Eye Control Active' : 'Hand Control Active';
+    pill.textContent = 'Running in Background';
     pill.className = 'pill pill-on';
   }
 
@@ -344,28 +338,6 @@ async function setAll(on) {
   await saveConfig();
   render();
   toast(on ? 'All gestures enabled' : 'All gestures disabled');
-}
-
-async function switchMode(mode) {
-  toast('Switching to ' + mode.toUpperCase() + ' mode...');
-  const res = await fetch('/api/mode', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({ mode }),
-  });
-  const j = await res.json();
-  state.mode = j.mode;
-  state.running = j.running;
-  render();
-  toast(mode === 'eye' ? 'Eye Mode ON! (Left wink=Click, Right wink=Right Click)' : 'Hand Mode ON!');
-}
-
-async function calibrateEyes() {
-  toast('Starting 9-Point Eye Calibration...');
-  await fetch('/api/eye/calibrate', { method: 'POST', body: '{}' });
-  state.mode = 'eye';
-  state.running = true;
-  render();
 }
 
 async function runControl(enable) {
@@ -445,7 +417,7 @@ loadState();
 """
 
 
-def start_dashboard_server(ctrl, eye_ctrl=None, set_mode=None, on_state_change=None):
+def start_dashboard_server(ctrl, on_state_change=None):
     """Starts the local Gesture Dashboard HTTP server in a daemon thread."""
 
     class Handler(BaseHTTPRequestHandler):
@@ -471,16 +443,12 @@ def start_dashboard_server(ctrl, eye_ctrl=None, set_mode=None, on_state_change=N
                 self.wfile.write(body)
             elif self.path == "/api/config":
                 cfg = load_config()
-                mode = getattr(ctrl, "mode", "hand")
-                running = eye_ctrl.enabled if (mode == "eye" and eye_ctrl) else ctrl.enabled
-                locked = eye_ctrl.locked if (mode == "eye" and eye_ctrl) else ctrl.locked
                 self._send_json(200, {
                     "enabled": cfg["enabled"],
                     "custom": cfg["custom"],
                     "builtins": BUILTIN_GESTURES,
-                    "mode": mode,
-                    "running": running,
-                    "locked": locked,
+                    "running": ctrl.enabled,
+                    "locked": ctrl.locked,
                 })
             elif self.path.startswith("/gestures/"):
                 fname = Path(self.path.split("?", 1)[0]).name
@@ -526,27 +494,10 @@ def start_dashboard_server(ctrl, eye_ctrl=None, set_mode=None, on_state_change=N
                 return self._send_json(200, {"ok": True})
 
             if self.path == "/api/control":
-                en = bool(body.get("enabled", True))
-                if getattr(ctrl, "mode", "hand") == "eye" and eye_ctrl:
-                    eye_ctrl.enabled = en
-                else:
-                    ctrl.enabled = en
+                ctrl.enabled = bool(body.get("enabled", True))
                 if on_state_change:
                     on_state_change()
-                return self._send_json(200, {"ok": True, "enabled": en})
-
-            if self.path == "/api/mode":
-                m = "eye" if body.get("mode") == "eye" else "hand"
-                if set_mode:
-                    set_mode(m)
-                return self._send_json(200, {"ok": True, "mode": m, "running": True})
-
-            if self.path == "/api/eye/calibrate":
-                if eye_ctrl:
-                    if getattr(ctrl, "mode", "hand") != "eye" and set_mode:
-                        set_mode("eye")
-                    eye_ctrl.start_calibration()
-                return self._send_json(200, {"ok": True})
+                return self._send_json(200, {"ok": True, "enabled": ctrl.enabled})
 
             self.send_response(404)
             self.end_headers()

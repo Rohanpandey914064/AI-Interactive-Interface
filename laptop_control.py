@@ -41,8 +41,8 @@ from gesture_config import (
     run_custom_action,
 )
 from dashboard import open_dashboard, start_dashboard_server
-from eye_control import EyeController
 MODEL_PATH = ROOT / "vendor" / "hand_landmarker.task"
+FACE_MODEL_PATH = ROOT / "vendor" / "face_landmarker.task"
 STARTUP_VBS = Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / "Magic-Hand.vbs"
 LAUNCHER_VBS = ROOT / "Launch Laptop Control.vbs"
 
@@ -336,6 +336,9 @@ class HandController:
         left_3_y = None
         last_bright_at = 0.0
         custom_state = {}
+        face_landmarker = None
+        rwink_at = None
+        rwink_first_at = 0.0
         last_ts_ms = 0
         prev_palm_x = prev_palm_y = None
         prev_palm_t = 0.0
@@ -397,6 +400,40 @@ class HandController:
                     cfg = self.cfg
                 en = cfg.get("enabled", {})
                 custom_list = cfg.get("custom", [])
+
+                # --- RIGHT EYE DOUBLE WINK -> Left Click (optional, runs on same webcam frame) ---
+                if en.get("eye_click", True) and not self.locked and FACE_MODEL_PATH.exists():
+                    if face_landmarker is None:
+                        f_opts = mp_vision.FaceLandmarkerOptions(
+                            base_options=mp_python.BaseOptions(model_asset_path=str(FACE_MODEL_PATH)),
+                            running_mode=mp_vision.RunningMode.VIDEO,
+                            num_faces=1,
+                            min_face_detection_confidence=0.55,
+                            min_face_presence_confidence=0.55,
+                            min_tracking_confidence=0.55,
+                        )
+                        face_landmarker = mp_vision.FaceLandmarker.create_from_options(f_opts)
+                    f_res = face_landmarker.detect_for_video(mp_img, ts_ms)
+                    if f_res.face_landmarks:
+                        flm = f_res.face_landmarks[0]
+                        ear_r = dist2d(flm[159], flm[145]) / max(1e-4, dist2d(flm[33], flm[133]))
+                        ear_l = dist2d(flm[386], flm[374]) / max(1e-4, dist2d(flm[362], flm[263]))
+                        if ear_r < 0.19 and ear_l > 0.22:
+                            if rwink_at is None:
+                                rwink_at = now
+                        elif rwink_at is not None and ear_r > 0.22:
+                            dur = now - rwink_at
+                            rwink_at = None
+                            if 0.08 <= dur <= 0.65:
+                                if now - rwink_first_at <= 0.90:
+                                    rwink_first_at = 0.0
+                                    win_left_click()
+                                else:
+                                    rwink_first_at = now
+                    else:
+                        rwink_at = None
+                else:
+                    rwink_at = None
 
                 # --- NAMASTE HOLD (2.0s) -> Sleep / Wake Gesture Lock ---
                 if en.get("namaste_lock", True) and is_namaste(right_lm, left_lm):
@@ -702,6 +739,8 @@ class HandController:
             if cap is not None:
                 cap.release()
             landmarker.close()
+            if face_landmarker is not None:
+                face_landmarker.close()
 
 
 def make_tray_icon(active: bool, locked: bool = False) -> Image.Image:
@@ -741,29 +780,11 @@ def main():
         return
 
     ctrl = HandController()
-    eye_ctrl = EyeController()
-    ctrl.mode = "hand"
     ctrl.start()
-    eye_ctrl.start()
-
-    def set_mode(mode: str):
-        if mode == "eye":
-            ctrl.mode = "eye"
-            ctrl.enabled = False
-            time.sleep(0.25)
-            eye_ctrl.enabled = True
-        else:
-            ctrl.mode = "hand"
-            eye_ctrl.enabled = False
-            time.sleep(0.25)
-            ctrl.enabled = True
-        refresh(tray)
 
     def refresh(icon):
-        active = eye_ctrl.enabled if ctrl.mode == "eye" else ctrl.enabled
-        locked = eye_ctrl.locked if ctrl.mode == "eye" else ctrl.locked
-        icon.icon = make_tray_icon(active, locked)
-        state_lbl = "OFF" if not active else ("LOCKED" if locked else f"{ctrl.mode.upper()} ON")
+        icon.icon = make_tray_icon(ctrl.enabled, ctrl.locked)
+        state_lbl = "OFF" if not ctrl.enabled else ("LOCKED" if ctrl.locked else "ON")
         icon.title = f"Magic Hand ({state_lbl})"
         icon.update_menu()
 
@@ -771,19 +792,8 @@ def main():
         open_dashboard()
 
     def on_toggle(icon, _item):
-        if ctrl.mode == "eye":
-            eye_ctrl.enabled = not eye_ctrl.enabled
-        else:
-            ctrl.enabled = not ctrl.enabled
+        ctrl.enabled = not ctrl.enabled
         refresh(icon)
-
-    def on_switch_mode(_icon, _item):
-        threading.Thread(target=set_mode, args=("eye" if ctrl.mode == "hand" else "hand",), daemon=True).start()
-
-    def on_calibrate(_icon, _item):
-        if ctrl.mode != "eye":
-            set_mode("eye")
-        eye_ctrl.start_calibration()
 
     def on_startup(icon, _item):
         toggle_startup()
@@ -791,18 +801,12 @@ def main():
 
     def on_quit(icon, _item):
         ctrl.stop()
-        eye_ctrl.stop()
         icon.stop()
 
     menu = pystray.Menu(
         pystray.MenuItem("Open Gesture Dashboard", on_dashboard, default=True),
         pystray.MenuItem(
-            lambda _i: "Switch to Hand Mode" if ctrl.mode == "eye" else "Switch to Eye Mode",
-            on_switch_mode,
-        ),
-        pystray.MenuItem("Calibrate Eye Tracking (9-Point)", on_calibrate),
-        pystray.MenuItem(
-            lambda _i: "Turn OFF" if (eye_ctrl.enabled if ctrl.mode == "eye" else ctrl.enabled) else "Turn ON",
+            lambda _i: "Turn OFF" if ctrl.enabled else "Turn ON",
             on_toggle,
         ),
         pystray.MenuItem(
@@ -817,11 +821,11 @@ def main():
     tray = pystray.Icon(
         "magic-hand",
         make_tray_icon(True),
-        "Magic Hand (HAND ON)",
+        "Magic Hand (ON)",
         menu,
     )
 
-    start_dashboard_server(ctrl, eye_ctrl=eye_ctrl, set_mode=set_mode, on_state_change=lambda: refresh(tray))
+    start_dashboard_server(ctrl, on_state_change=lambda: refresh(tray))
     if not tray_only:
         open_dashboard()
 
@@ -829,7 +833,6 @@ def main():
         icon.visible = True
 
     ctrl.on_lock_change = lambda: refresh(tray)
-    eye_ctrl.on_lock_change = lambda: refresh(tray)
     tray.run(setup=on_setup)
 
 

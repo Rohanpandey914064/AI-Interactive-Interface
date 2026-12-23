@@ -36,6 +36,7 @@ BUILTIN_GESTURES = [
     {"id": "scroll_down", "hand": "Left", "img": "l_mid_pinch.jpg", "name": "Hold Thumb + Middle Pinch", "desc": "Smooth Scroll DOWN"},
     {"id": "brightness", "hand": "Left", "img": "three.jpg", "name": "3-Finger Move Up / Down", "desc": "Screen Brightness Up / Down"},
     {"id": "zoom", "hand": "Both", "img": "zoom.jpg", "name": "Two-Hand Pinch In / Out", "desc": "Zoom In / Out (Ctrl + Scroll)"},
+    {"id": "eye_click", "hand": "Eye", "img": "open.jpg", "name": "Right Eye Double Wink", "desc": "Left Click (wink right eye twice within 0.9s)"},
 ]
 
 VK_MAP = {
