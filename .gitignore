@@ -5,3 +5,4 @@ Thumbs.db
 *.log
 __pycache__/
 gestures_config.json
+eye_calibration.json

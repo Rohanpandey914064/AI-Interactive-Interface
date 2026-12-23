@@ -59,4 +59,15 @@ Runs silently in the background with a System Tray icon (no terminal or browser 
 | **Left** | 3-Finger Move Up / Down | Screen Brightness Up / Down |
 | **Both** | Pinch In / Out | Zoom In / Out (`Ctrl+Scroll`) |
 
+### Eye Control Mode (9-Point Calibrated Gaze)
+
+Switch between **Hand Mode** and **Eye Mode** anytime from the **Magic Hand Dashboard** or System Tray:
+
+1. Click **Calibrate Eyes (9-Point)** and look at the 9 glowing dots in sequence (~10 seconds).
+2. **Gaze Move:** Look anywhere on screen to move the cursor (with Head+Iris fusion, Fixation/Saccade filter, and Magnetic UI snap).
+3. **Left Eye Wink (`0.2s–0.8s`):** Left Click (normal fast blinks `< 0.2s` are ignored).
+4. **Right Eye Wink (`0.2s–0.8s`):** Right Click.
+5. **Look at Top / Bottom Edge:** Smooth Scroll UP / DOWN.
+6. **Close Both Eyes (`1.5s`):** Sleep / Wake Lock.
+
 ---

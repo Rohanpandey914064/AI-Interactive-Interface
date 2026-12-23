@@ -41,6 +41,7 @@ from gesture_config import (
     run_custom_action,
 )
 from dashboard import open_dashboard, start_dashboard_server
+from eye_control import EyeController
 MODEL_PATH = ROOT / "vendor" / "hand_landmarker.task"
 STARTUP_VBS = Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / "Magic-Hand.vbs"
 LAUNCHER_VBS = ROOT / "Launch Laptop Control.vbs"
@@ -740,11 +741,29 @@ def main():
         return
 
     ctrl = HandController()
+    eye_ctrl = EyeController()
+    ctrl.mode = "hand"
     ctrl.start()
+    eye_ctrl.start()
+
+    def set_mode(mode: str):
+        if mode == "eye":
+            ctrl.mode = "eye"
+            ctrl.enabled = False
+            time.sleep(0.25)
+            eye_ctrl.enabled = True
+        else:
+            ctrl.mode = "hand"
+            eye_ctrl.enabled = False
+            time.sleep(0.25)
+            ctrl.enabled = True
+        refresh(tray)
 
     def refresh(icon):
-        icon.icon = make_tray_icon(ctrl.enabled, ctrl.locked)
-        state_lbl = "OFF" if not ctrl.enabled else ("LOCKED" if ctrl.locked else "ON")
+        active = eye_ctrl.enabled if ctrl.mode == "eye" else ctrl.enabled
+        locked = eye_ctrl.locked if ctrl.mode == "eye" else ctrl.locked
+        icon.icon = make_tray_icon(active, locked)
+        state_lbl = "OFF" if not active else ("LOCKED" if locked else f"{ctrl.mode.upper()} ON")
         icon.title = f"Magic Hand ({state_lbl})"
         icon.update_menu()
 
@@ -752,8 +771,19 @@ def main():
         open_dashboard()
 
     def on_toggle(icon, _item):
-        ctrl.enabled = not ctrl.enabled
+        if ctrl.mode == "eye":
+            eye_ctrl.enabled = not eye_ctrl.enabled
+        else:
+            ctrl.enabled = not ctrl.enabled
         refresh(icon)
+
+    def on_switch_mode(_icon, _item):
+        threading.Thread(target=set_mode, args=("eye" if ctrl.mode == "hand" else "hand",), daemon=True).start()
+
+    def on_calibrate(_icon, _item):
+        if ctrl.mode != "eye":
+            set_mode("eye")
+        eye_ctrl.start_calibration()
 
     def on_startup(icon, _item):
         toggle_startup()
@@ -761,12 +791,18 @@ def main():
 
     def on_quit(icon, _item):
         ctrl.stop()
+        eye_ctrl.stop()
         icon.stop()
 
     menu = pystray.Menu(
         pystray.MenuItem("Open Gesture Dashboard", on_dashboard, default=True),
         pystray.MenuItem(
-            lambda _i: "Turn OFF" if ctrl.enabled else "Turn ON",
+            lambda _i: "Switch to Hand Mode" if ctrl.mode == "eye" else "Switch to Eye Mode",
+            on_switch_mode,
+        ),
+        pystray.MenuItem("Calibrate Eye Tracking (9-Point)", on_calibrate),
+        pystray.MenuItem(
+            lambda _i: "Turn OFF" if (eye_ctrl.enabled if ctrl.mode == "eye" else ctrl.enabled) else "Turn ON",
             on_toggle,
         ),
         pystray.MenuItem(
@@ -781,11 +817,11 @@ def main():
     tray = pystray.Icon(
         "magic-hand",
         make_tray_icon(True),
-        "Magic Hand (ON)",
+        "Magic Hand (HAND ON)",
         menu,
     )
 
-    start_dashboard_server(ctrl, on_state_change=lambda: refresh(tray))
+    start_dashboard_server(ctrl, eye_ctrl=eye_ctrl, set_mode=set_mode, on_state_change=lambda: refresh(tray))
     if not tray_only:
         open_dashboard()
 
@@ -793,6 +829,7 @@ def main():
         icon.visible = True
 
     ctrl.on_lock_change = lambda: refresh(tray)
+    eye_ctrl.on_lock_change = lambda: refresh(tray)
     tray.run(setup=on_setup)
 
 
