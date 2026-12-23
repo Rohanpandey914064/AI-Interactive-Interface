@@ -48,7 +48,7 @@ EAR_OPEN = 0.23
 WINK_MIN_S = 0.20
 WINK_MAX_S = 0.80
 LOCK_HOLD_S = 1.50
-SCROLL_EDGE = 0.06
+SCROLL_EDGE = 0.03
 SCROLL_INTERVAL_S = 0.05
 SCROLL_STEP = 45
 
@@ -112,7 +112,7 @@ def extract_eye_features(lm):
 
 
 def fit_polynomial_model(samples: list[tuple[list[float], float, float]]):
-    """Fits Ridge-regularized mapping using per-target median centroids to reject blink outliers."""
+    """Fits standardized Ridge mapping so small natural eye movements reach full screen."""
     by_target = {}
     for feat, tx, ty in samples:
         by_target.setdefault((tx, ty), []).append(feat)
@@ -120,31 +120,36 @@ def fit_polynomial_model(samples: list[tuple[list[float], float, float]]):
     X_rows, Yx_rows, Yy_rows = [], [], []
     for (tx, ty), feats in by_target.items():
         med = np.median(np.array(feats, dtype=np.float64), axis=0)
-        X_rows.append(med)
+        X_rows.append(med[:-1])  # drop bias; standardize the 4 physical features
         Yx_rows.append(tx)
         Yy_rows.append(ty)
 
-    X = np.array(X_rows, dtype=np.float64)
+    X_raw = np.array(X_rows, dtype=np.float64)
+    mean = X_raw.mean(axis=0)
+    std = np.maximum(1e-4, X_raw.std(axis=0))
+    Xn = (X_raw - mean) / std
+    X = np.hstack([Xn, np.ones((Xn.shape[0], 1))])
+
     Yx = np.array(Yx_rows, dtype=np.float64)
     Yy = np.array(Yy_rows, dtype=np.float64)
-    reg = np.eye(X.shape[1], dtype=np.float64) * 0.08
+    reg = np.eye(X.shape[1], dtype=np.float64) * 0.02
     reg[-1, -1] = 0.0
     A = X.T @ X + reg
     wx = np.linalg.solve(A, X.T @ Yx)
     wy = np.linalg.solve(A, X.T @ Yy)
-    return wx.tolist(), wy.tolist()
+    return {"wx": wx.tolist(), "wy": wy.tolist(), "mean": mean.tolist(), "std": std.tolist()}
 
 
-def save_calibration(wx, wy):
-    CALIB_PATH.write_text(json.dumps({"wx": wx, "wy": wy}), encoding="utf-8")
+def save_calibration(model_dict: dict):
+    CALIB_PATH.write_text(json.dumps(model_dict), encoding="utf-8")
 
 
 def load_calibration():
     if CALIB_PATH.exists():
         try:
             d = json.loads(CALIB_PATH.read_text(encoding="utf-8"))
-            if isinstance(d.get("wx"), list) and isinstance(d.get("wy"), list):
-                return np.array(d["wx"], dtype=np.float64), np.array(d["wy"], dtype=np.float64)
+            if all(k in d for k in ("wx", "wy", "mean", "std")):
+                return {k: np.array(d[k], dtype=np.float64) for k in ("wx", "wy", "mean", "std")}
         except Exception:
             pass
     return None
@@ -224,8 +229,8 @@ class EyeController:
             c.pack(fill="both", expand=True)
 
             pts = [
-                (0.5, 0.5), (0.12, 0.12), (0.5, 0.12), (0.88, 0.12),
-                (0.88, 0.5), (0.88, 0.88), (0.5, 0.88), (0.12, 0.88), (0.12, 0.5),
+                (0.5, 0.5), (0.15, 0.15), (0.5, 0.15), (0.85, 0.15),
+                (0.85, 0.5), (0.85, 0.85), (0.5, 0.85), (0.15, 0.85), (0.15, 0.5),
             ]
             idx = [0]
             phase = ["settle"]
@@ -247,9 +252,9 @@ class EyeController:
                     with self._calib_lock:
                         samples = list(self._calib_samples)
                     if len(samples) >= 20:
-                        wx, wy = fit_polynomial_model(samples)
-                        self.model = (np.array(wx), np.array(wy))
-                        save_calibration(wx, wy)
+                        md = fit_polynomial_model(samples)
+                        self.model = {k: np.array(md[k], dtype=np.float64) for k in ("wx", "wy", "mean", "std")}
+                        save_calibration(md)
                     root.destroy()
                     return
 
@@ -413,10 +418,14 @@ class EyeController:
                         feat_buf.pop(0)
                     med_feat = np.median(np.array(feat_buf, dtype=np.float64), axis=0)
 
-                    if self.model is not None and len(self.model[0]) == len(med_feat):
-                        wx, wy = self.model
-                        raw_x = float(np.clip(med_feat @ wx, 0.0, 1.0))
-                        raw_y = float(np.clip(med_feat @ wy, 0.0, 1.0))
+                    if isinstance(self.model, dict):
+                        xn = (med_feat[:-1] - self.model["mean"]) / self.model["std"]
+                        fv = np.append(xn, 1.0)
+                        gx = float(fv @ self.model["wx"])
+                        gy = float(fv @ self.model["wy"])
+                        # 1.12x comfort boost so small natural eye range reaches screen edges
+                        raw_x = float(np.clip(0.5 + (gx - 0.5) * 1.12, 0.0, 1.0))
+                        raw_y = float(np.clip(0.5 + (gy - 0.5) * 1.12, 0.0, 1.0))
                     else:
                         raw_x = max(0.0, min(1.0, (float(med_feat[0]) - 0.25) / 0.5))
                         raw_y = max(0.0, min(1.0, (float(med_feat[1]) + 0.15) / 0.3))
